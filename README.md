@@ -109,10 +109,3 @@ java -jar Hyperpuff.jar
 * **Graceful Error Handling**: Blank cells, non-numeric entries, disallowed negative values, `Allocation > Maximum`, duplicate frames, and out-of-range offsets highlight invalid fields without crashing and explain how to fix them.
 
 ---
-
-## Suggested 10-Minute Presentation Flow
-1. **0:00–1:00 — Intro**: Introduce **Hyperpuff**, objectives, Java Swing architecture, and all 8 OS modules.
-2. **1:00–3:00 — GUI & UX**: Show the boot splash, desktop/taskbar, Light/Dark mode (`Ctrl + D`), Zoom (`A-`/`A+`), Excel-style tables (`Ctrl + V` / `Delete`), and `SAVE PNG`.
-3. **3:00–7:00 — Live Demo**: Walk through all 8 modules using both small and large datasets, plus 1–2 `Invalid input test` cases to demonstrate graceful error handling.
-4. **7:00–9:00 — Algorithm Comparison**: Open **Compare All Algorithms** in CPU Scheduling, Page Replacement, Disk Scheduling, and Fragmentation to justify which algorithm performed best and why.
-5. **9:00–10:00 — Q&A**: Use the `?` Quick Help button for instant formula reference if needed.
