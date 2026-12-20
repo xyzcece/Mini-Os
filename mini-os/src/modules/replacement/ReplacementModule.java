@@ -25,7 +25,9 @@ import shared.Theme;
  */
 public class ReplacementModule extends FigmaModule {
     private static final long serialVersionUID = 1L;
-    static final String[] ALGOS = {"FIFO", "LRU", "Optimal"};
+    static final String[] ALGOS = {
+            "FIFO", "LRU", "Optimal", "NFU", "NRU", "Second Chance", "CLOCK", "Random", "Working Set"
+    };
 
     /** Upper bound for the frame count; a real page table never comes close. */
     static final int MAX_FRAMES = 1_000;
@@ -45,7 +47,7 @@ public class ReplacementModule extends FigmaModule {
     private record HistoryItem(String label, String ref, String frames, String algo) {}
 
     @Override public String title()    { return "Page Replacement"; }
-    @Override public String subtitle() { return "Visualize FIFO, LRU, and Optimal replacement."; }
+    @Override public String subtitle() { return "Compare FIFO, LRU, Optimal, NFU, NRU, Second Chance, CLOCK, Random, and Working Set."; }
     @Override protected void onUndoPressed() {
         if (undoStack.isEmpty()) { showToast(this, "Nothing to undo"); return; }
         if (reference != null) redoStack.push(new String[]{reference.getText(), frames.getText()});
@@ -404,12 +406,14 @@ public class ReplacementModule extends FigmaModule {
         final String[][] grid;   // [frame][step]
         final boolean[] hit;
         final int[] activeSlot;  // which frame slot was loaded (fault) or matched (hit) at step i
+        final String[] reason;   // per-step eviction reason for explain()
         int faults, hits;
 
         Result(int frames, int steps) {
             this.grid = new String[frames][steps];
             this.hit = new boolean[steps];
             this.activeSlot = new int[steps];
+            this.reason = new String[steps];
         }
     }
 
@@ -419,8 +423,21 @@ public class ReplacementModule extends FigmaModule {
         String[] slots = new String[numFrames];
         int[] loadedAt = new int[numFrames];
         int[] lastUsed = new int[numFrames];
+        int[] freq = new int[numFrames];      // for NFU
+        int[] refBit = new int[numFrames];    // for NRU, Second Chance, CLOCK
+        int[] modBit = new int[numFrames];    // for NRU
+        Deque<Integer> fifoQueue = new ArrayDeque<>(); // for Second Chance
+        int clockHand = 0;                             // for CLOCK
+        int nruTick = Math.max(2, numFrames);          // periodic R-bit clear for NRU
+        int wsWindow = Math.max(2, numFrames);         // working set window Δ
+        Random rng = new Random(Objects.hash(refs, numFrames));
 
         for (int step = 0; step < n; step++) {
+            // NRU periodically clears R bits on each clock interrupt
+            if ("NRU".equals(algo) && step > 0 && step % nruTick == 0) {
+                Arrays.fill(refBit, 0);
+            }
+
             String page = refs.get(step);
             int found = -1;
             for (int f = 0; f < numFrames; f++) {
@@ -432,6 +449,8 @@ public class ReplacementModule extends FigmaModule {
                 r.activeSlot[step] = found;
                 r.hits++;
                 lastUsed[found] = step;
+                freq[found]++;
+                refBit[found] = 1;
             } else {
                 r.hit[step] = false;
                 r.faults++;
@@ -441,12 +460,98 @@ public class ReplacementModule extends FigmaModule {
                     if (slots[f] == null) { victim = f; break; }
                 }
                 if (victim < 0) {
-                    victim = pickVictim(algo, slots, loadedAt, lastUsed, refs, step);
+                    String[] whyOut = new String[1];
+                    switch (algo) {
+                        case "NFU" -> {
+                            int best = 0;
+                            for (int f = 1; f < numFrames; f++) {
+                                if (freq[f] < freq[best] || (freq[f] == freq[best] && loadedAt[f] < loadedAt[best])) {
+                                    best = f;
+                                }
+                            }
+                            victim = best;
+                            whyOut[0] = slots[victim] + " had the lowest usage count (" + freq[victim] + ")";
+                        }
+                        case "NRU" -> {
+                            int best = 0;
+                            int bestCls = 2 * refBit[0] + modBit[0];
+                            for (int f = 1; f < numFrames; f++) {
+                                int cls = 2 * refBit[f] + modBit[f];
+                                if (cls < bestCls || (cls == bestCls && loadedAt[f] < loadedAt[best])) {
+                                    bestCls = cls;
+                                    best = f;
+                                }
+                            }
+                            victim = best;
+                            whyOut[0] = slots[victim] + " was in lowest NRU class " + bestCls
+                                    + " (R=" + refBit[victim] + ", M=" + modBit[victim] + ")";
+                        }
+                        case "Second Chance" -> {
+                            int skipped = 0;
+                            while (true) {
+                                int front = fifoQueue.pollFirst();
+                                if (refBit[front] == 0) {
+                                    victim = front;
+                                    break;
+                                }
+                                refBit[front] = 0;
+                                fifoQueue.addLast(front);
+                                skipped++;
+                            }
+                            whyOut[0] = slots[victim] + " had R=0 at front of queue"
+                                    + (skipped > 0 ? " (after giving " + skipped + " page" + (skipped == 1 ? "" : "s") + " a second chance)" : "");
+                        }
+                        case "CLOCK" -> {
+                            int skipped = 0;
+                            while (refBit[clockHand] == 1) {
+                                refBit[clockHand] = 0;
+                                clockHand = (clockHand + 1) % numFrames;
+                                skipped++;
+                            }
+                            victim = clockHand;
+                            clockHand = (victim + 1) % numFrames;
+                            whyOut[0] = "clock hand found " + slots[victim] + " with R=0"
+                                    + (skipped > 0 ? " (cleared R on " + skipped + " frame" + (skipped == 1 ? "" : "s") + ")" : "");
+                        }
+                        case "Random" -> {
+                            victim = rng.nextInt(numFrames);
+                            whyOut[0] = "frame " + (victim + 1) + " (" + slots[victim] + ") was selected at random";
+                        }
+                        case "Working Set" -> {
+                            int bestOut = -1;
+                            for (int f = 0; f < numFrames; f++) {
+                                if (step - lastUsed[f] > wsWindow) {
+                                    if (bestOut < 0 || lastUsed[f] < lastUsed[bestOut]) bestOut = f;
+                                }
+                            }
+                            if (bestOut >= 0) {
+                                victim = bestOut;
+                                whyOut[0] = slots[victim] + " was outside the working set window (Δ=" + wsWindow
+                                        + ", last used at ref " + (lastUsed[victim] + 1) + ")";
+                            } else {
+                                int best = 0;
+                                for (int f = 1; f < numFrames; f++) {
+                                    if (lastUsed[f] < lastUsed[best]) best = f;
+                                }
+                                victim = best;
+                                whyOut[0] = "all pages were inside Δ=" + wsWindow
+                                        + "; evicted oldest " + slots[victim] + " (ref " + (lastUsed[victim] + 1) + ")";
+                            }
+                        }
+                        default -> victim = pickVictim(algo, slots, loadedAt, lastUsed, refs, step);
+                    }
+                    r.reason[step] = whyOut[0];
+                } else {
+                    if ("CLOCK".equals(algo)) clockHand = (victim + 1) % numFrames;
                 }
 
                 slots[victim] = page;
                 loadedAt[victim] = step;
                 lastUsed[victim] = step;
+                freq[victim] = 1;
+                refBit[victim] = 1;
+                modBit[victim] = 0;
+                if ("Second Chance".equals(algo)) fifoQueue.addLast(victim);
                 r.activeSlot[step] = victim;
             }
 
@@ -460,9 +565,16 @@ public class ReplacementModule extends FigmaModule {
     /** One line per reference: hit, fault into an empty frame, or which page was replaced and why. */
     static List<String> explain(String algo, List<String> refs, int numFrames, Result res) {
         List<String> out = new ArrayList<>();
+        int wsWindow = Math.max(2, numFrames);
         out.add(switch (algo) {
             case "LRU" -> "Rule (LRU): on a fault with all frames full, replace the page that was used longest ago.";
             case "Optimal" -> "Rule (Optimal): on a fault with all frames full, replace the page that will not be needed for the longest time (or never again).";
+            case "NFU" -> "Rule (NFU — Not Frequently Used): count references per loaded page; on a fault, replace the page with the lowest counter (FIFO tie-break).";
+            case "NRU" -> "Rule (NRU — Not Recently Used): group pages by (R, M) bits into classes 0–3, periodically clearing R; on a fault, evict from the lowest class.";
+            case "Second Chance" -> "Rule (Second Chance): check oldest page in FIFO queue; if R=1, clear R=0 and move it to the back; evict the first page with R=0.";
+            case "CLOCK" -> "Rule (CLOCK): circular clock hand scans frames; if R=1, clear R=0 and advance; evict the first frame with R=0.";
+            case "Random" -> "Rule (Random): on a fault with all frames full, pick a frame at random to replace.";
+            case "Working Set" -> "Rule (Working Set, Δ = " + wsWindow + "): evict a page not referenced within the last " + wsWindow + " steps (oldest if all are active).";
             default -> "Rule (FIFO): on a fault with all frames full, replace the page that was loaded first.";
         });
         for (int step = 0; step < refs.size(); step++) {
@@ -477,7 +589,7 @@ public class ReplacementModule extends FigmaModule {
                 out.add(String.format("Ref %d = %s: not in memory → FAULT; frame %d is empty, load %s there.", step + 1, page, slot + 1, page));
                 continue;
             }
-            String why = switch (algo) {
+            String why = res.reason[step] != null ? res.reason[step] : switch (algo) {
                 case "LRU" -> {
                     int last = -1;
                     for (int k = step - 1; k >= 0; k--) if (refs.get(k).equals(old)) { last = k; break; }

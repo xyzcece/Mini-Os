@@ -61,6 +61,7 @@ java -jar Hyperpuff.jar
 
 ### 1. CPU Scheduling (`src/modules/cpu/CpuModule.java`)
 * **Algorithms**: FIFO, SJF, SRT, Priority (Non-preemptive & Preemptive; lower number = higher priority), Round Robin (custom quantum).
+* **Time Formats**: Minutes (`min`), Hours (`hr`), and Clock Time (`HH:MM`) with unit-aware samples, validation, Gantt chart, and outputs.
 * **Formulas**: `TAT = CT - AT`, `WT = TAT - RT`, `AWT = avg(WT)`, `ATAT = avg(TAT)`.
 * **Outputs**: Full job table (`J#, AT, RT, ST, FT, WT, CT, TAT`), Gantt chart, and **Compare All 6 Algorithms** table.
 * **Sample Verification**: 7 jobs (`AT: 0,5,10,15,20,25,30`, `RT: 30,15,25,10,20,5,15`, `q=10`) → FIFO `AWT=46.43, ATAT=63.57`; SJF `33.57 / 50.71`; SRT `27.86 / 45.00`; RR `57.86 / 75.00`.
@@ -77,8 +78,8 @@ java -jar Hyperpuff.jar
 * **Sample Verification**: `page size = 4`, frames `5 6 1 2`, `logical = 13` → `page 3, offset 1 → frame 2 → physical 9`.
 
 ### 4. Page Replacement (`src/modules/replacement/ReplacementModule.java`)
-* **Algorithms**: FIFO, LRU, Optimal.
-* **Outputs**: Step-by-step frame grid, `#FAULT`, `#HIT`, hit/fault percentages, and **Compare All Algorithms** summary.
+* **Algorithms**: FIFO, LRU, Optimal, NFU, NRU, Second Chance, CLOCK, Random, Working Set.
+* **Outputs**: Step-by-step frame grid, per-step eviction explanations, `#FAULT`, `#HIT`, hit/fault percentages, and **Compare All 9 Algorithms** summary.
 * **Sample Verification**: FIFO, `3` frames, ref `7 0 1 2 0 3 0 4 2 3 0 3 2` → `10 faults, 3 hits`.
 
 ### 5. Segmentation (`src/modules/segmentation/SegmentationModule.java`)
@@ -97,7 +98,7 @@ java -jar Hyperpuff.jar
 * **Sample Verification**: Head `53`, Max `199`, Queue `98 183 37 122 14 124 65 67` → SSTF `236 cyl`, FIFO `640 cyl`.
 
 ### 8. Multiprogramming (`src/modules/multiprogramming/MultiprogrammingModule.java`)
-* **Dynamic Input**: Variable number of jobs (`AT`, `BT` in decimal or `HH:mm`), `% I/O Wait`, and `Start Time`.
+* **Dynamic Input**: Variable number of jobs (`AT`, `BT`), `Time format` selector (`Minutes (min)`, `Hours (hr)`, or `Time (HH:MM)`), `% I/O Wait`, and `Start Time`.
 * **Formulas**: Events `a/s` (arrive & started) / `t` (terminate), `%CPU/NJ = 1 ÷ NJ` (at 0% I/O) or `(1 - p^NJ) ÷ NJ` (with I/O wait), `ET = present time - prev time`, `HW/job = ET × (%CPU/NJ)`, `Time Left = prev Time Left - HW/job`.
 * **Outputs**: Timeline intervals, per-job completion times, CPU utilization, and system summary.
 

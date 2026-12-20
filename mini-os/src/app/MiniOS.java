@@ -682,6 +682,7 @@ public class MiniOS extends JFrame {
                   1. CPU SCHEDULING
                 ══════════════════════════════════════════════════════════════════════
                   Purpose : Decides which ready process runs on the CPU and in what order.
+                  Time Formats : Minutes (min), Hours (hr), or Clock Time (HH:MM).
                   Algorithms:
                     • FIFO — Runs jobs strictly in Arrival Time (AT) order.
                     • SJF (Non-Preemptive) — Picks the ready job with the shortest Burst/Run Time (RT).
@@ -722,9 +723,15 @@ public class MiniOS extends JFrame {
                 ══════════════════════════════════════════════════════════════════════
                   Purpose : Chooses which page in memory to evict when all frames are full.
                   Algorithms:
-                    • FIFO    — Evicts the oldest page loaded into memory.
-                    • LRU     — Evicts the page that has not been used for the longest time.
-                    • Optimal — Evicts the page that will not be used for the longest time in the future.
+                    • FIFO          — Evicts the oldest page loaded into memory.
+                    • LRU           — Evicts the page that has not been used for the longest time.
+                    • Optimal       — Evicts the page that will not be used for the longest time in the future.
+                    • NFU           — Evicts the page with the lowest reference frequency counter (Not Frequently Used).
+                    • NRU           — Classifies pages by Reference/Modified bits and evicts from the lowest class (Not Recently Used).
+                    • Second Chance — FIFO with a reference bit; gives referenced pages a second chance before eviction.
+                    • CLOCK         — Circular pointer sweep clearing reference bits until an unreferenced page is evicted.
+                    • Random        — Selects a victim frame pseudo-randomly (deterministic per input).
+                    • Working Set   — Evicts a page outside the recent working-set window Δ (or oldest if all are in window).
                   Metrics:
                     • Page Hit  = requested page is already in a frame.
                     • Page Fault = requested page is missing and must be loaded.
@@ -768,6 +775,7 @@ public class MiniOS extends JFrame {
                   8. MULTIPROGRAMMING (CPU Utilization Model)
                 ══════════════════════════════════════════════════════════════════════
                   Purpose : Simulates multiple jobs sharing CPU time across arrive/terminate events.
+                  Time Formats : Minutes (min), Hours (hr), or Clock Time (HH:MM).
                   Events  : a/s = arrive and started   |   t = terminate (Time = ET + prev time)
                   Key Formulas (NJ = active jobs in memory, p = I/O Wait fraction):
                     • %CPU/NJ   = 1 ÷ NJ  (at 0% I/O wait)   |   (1 − p^NJ) ÷ NJ  (with I/O wait)
