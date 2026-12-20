@@ -8,16 +8,21 @@ import java.awt.image.BufferedImage;
  * UMak pixel-art desktop (the jeepney is part of the wallpaper art).
  * Morning scene in light mode, night scene in dark mode. OWNER: Member 3.
  *
- * Like the Figma desktop frames, the whole 1280x1080 scene is shown, from the sky and seal down to the road,
- * scaled to the height above the taskbar. On a wider screen the scene continues to the sides by mirroring
- * the outer edge strips of the wallpaper (strips chosen to contain no jeep or lamp post).
+ * Like the Figma desktop frames, the whole 1280x1080 scene is shown, from the
+ * sky and seal down to the road,
+ * scaled to the height above the taskbar. On a wider screen the scene continues
+ * to the sides by mirroring
+ * the outer edge strips of the wallpaper (strips chosen to contain no jeep or
+ * lamp post).
  */
 public class AnimatedBackground extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int BASE_W = 1280, BASE_H = 1080;
     /**
-     * Edge strips of the wallpaper used to extend it sideways: [from, to) in wallpaper pixels.
-     * Left stops before the main building; right starts after the building and the sun / moon.
+     * Edge strips of the wallpaper used to extend it sideways: [from, to) in
+     * wallpaper pixels.
+     * Left stops before the main building; right starts after the building and the
+     * sun / moon.
      */
     private static final int LEFT_FROM = 0, LEFT_TO = 165, RIGHT_FROM = 1170, RIGHT_TO = 1280;
     private transient BufferedImage dayBg, nightBg;
@@ -38,12 +43,12 @@ public class AnimatedBackground extends JPanel {
         nightBg = Fonts.image("assets/images/wallpaper_umak_night.png");
         BufferedImage baseNight = Fonts.image("assets/images/jeep_night.png");
         if (baseNight != null) {
-            nightJeeps = new BufferedImage[]{
+            nightJeeps = new BufferedImage[] {
                     baseNight,
                     recolorJeep(baseNight, false, 1),
                     recolorJeep(baseNight, false, 2)
             };
-            dayJeeps = new BufferedImage[]{
+            dayJeeps = new BufferedImage[] {
                     recolorJeep(baseNight, true, 0),
                     recolorJeep(baseNight, true, 1),
                     recolorJeep(baseNight, true, 2)
@@ -53,11 +58,14 @@ public class AnimatedBackground extends JPanel {
         new Timer(45, e -> {
             tick += 0.08;
             double jeepSpeed = jeepBoostTicks > 0 ? 5.6 : 2.8;
-            if (jeepBoostTicks > 0) jeepBoostTicks--;
+            if (jeepBoostTicks > 0)
+                jeepBoostTicks--;
             double trikeSpeed = trikeBoostTicks > 0 ? 4.4 : 2.0;
-            if (trikeBoostTicks > 0) trikeBoostTicks--;
+            if (trikeBoostTicks > 0)
+                trikeBoostTicks--;
 
-            // Keep a safe following distance so the jeepney and tricycle never overlap in the same lane
+            // Keep a safe following distance so the jeepney and tricycle never overlap in
+            // the same lane
             if (jeepX > trikeX && jeepX - trikeX < 195 && jeepSpeed > trikeSpeed) {
                 jeepSpeed = trikeSpeed;
             } else if (trikeX > jeepX && trikeX - jeepX < 295 && trikeSpeed > jeepSpeed) {
@@ -73,27 +81,35 @@ public class AnimatedBackground extends JPanel {
             if (trikeX < -180) {
                 trikeX = Math.max(BASE_W + 260, jeepX + 340);
             }
-            if (jeepBubbleTicks > 0) jeepBubbleTicks--;
-            if (trikeBubbleTicks > 0) trikeBubbleTicks--;
+            if (jeepBubbleTicks > 0)
+                jeepBubbleTicks--;
+            if (trikeBubbleTicks > 0)
+                trikeBubbleTicks--;
             repaint();
         }).start();
     }
 
-    /** Handles clicks on the desktop wallpaper; triggers a speed boost + pixel speech bubble on vehicles. */
+    /**
+     * Handles clicks on the desktop wallpaper; triggers a speed boost + pixel
+     * speech bubble on vehicles.
+     */
     public boolean handleDesktopClick(Point p) {
-        if (p == null) return false;
-        Rectangle jHit = new Rectangle(jeepBounds.x - 10, jeepBounds.y - 10, jeepBounds.width + 20, jeepBounds.height + 20);
+        if (p == null)
+            return false;
+        Rectangle jHit = new Rectangle(jeepBounds.x - 10, jeepBounds.y - 10, jeepBounds.width + 20,
+                jeepBounds.height + 20);
         if (jeepBounds.width > 0 && jHit.contains(p)) {
-            String[] msgs = {"Beep beep!", "Para po!", "Bayad po!"};
+            String[] msgs = { "Beep beep!", "Para po!", "Bayad po!" };
             jeepBubbleText = msgs[bubbleCycle++ % msgs.length];
             jeepBoostTicks = 35;
             jeepBubbleTicks = 50;
             repaint();
             return true;
         }
-        Rectangle tHit = new Rectangle(trikeBounds.x - 10, trikeBounds.y - 10, trikeBounds.width + 20, trikeBounds.height + 20);
+        Rectangle tHit = new Rectangle(trikeBounds.x - 10, trikeBounds.y - 10, trikeBounds.width + 20,
+                trikeBounds.height + 20);
         if (trikeBounds.width > 0 && tHit.contains(p)) {
-            String[] msgs = {"Kring kring!", "Sakay na!", "Tabi lang po!"};
+            String[] msgs = { "Kring kring!", "Sakay na!", "Tabi lang po!" };
             trikeBubbleText = msgs[bubbleCycle++ % msgs.length];
             trikeBoostTicks = 35;
             trikeBubbleTicks = 50;
@@ -103,10 +119,19 @@ public class AnimatedBackground extends JPanel {
         return false;
     }
 
-    public boolean isRainy() { return rainy; }
-    public void toggleRain() { rainy = !rainy; repaint(); }
+    public boolean isRainy() {
+        return rainy;
+    }
 
-    /** Creates daytime & color-variety jeepneys (0 = UMak Red/Gold, 1 = Hyperpuff Pink/Cyan, 2 = Royal Purple/Gold). */
+    public void toggleRain() {
+        rainy = !rainy;
+        repaint();
+    }
+
+    /**
+     * Creates daytime & color-variety jeepneys (0 = UMak Red/Gold, 1 = Hyperpuff
+     * Pink/Cyan, 2 = Royal Purple/Gold).
+     */
     private static BufferedImage recolorJeep(BufferedImage src, boolean day, int variant) {
         int w = src.getWidth(), h = src.getHeight();
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
@@ -114,22 +139,29 @@ public class AnimatedBackground extends JPanel {
             for (int x = 0; x < w; x++) {
                 int argb = src.getRGB(x, y);
                 int a = (argb >>> 24) & 0xff;
-                if (a == 0) continue;
+                if (a == 0)
+                    continue;
                 int r = (argb >>> 16) & 0xff, g = (argb >>> 8) & 0xff, b = argb & 0xff;
                 // Strip the front headlight dither pixels in daytime mode
-                if (day && x < w * 0.40 && a < 245) continue;
+                if (day && x < w * 0.40 && a < 245)
+                    continue;
 
-                // Swap red body pixels (r > g + 35 && r > b + 35) for variety 1 (Pink) or 2 (Purple)
+                // Swap red body pixels (r > g + 35 && r > b + 35) for variety 1 (Pink) or 2
+                // (Purple)
                 if (variant == 1 && r > g + 35 && r > b + 35) {
                     int nr = Math.min(255, r + 35);
                     int ng = Math.min(255, g + 30);
                     int nb = Math.min(255, b + 115);
-                    r = nr; g = ng; b = nb;
+                    r = nr;
+                    g = ng;
+                    b = nb;
                 } else if (variant == 2 && r > g + 35 && r > b + 35) {
                     int nr = Math.min(255, (int) (r * 0.58) + 30);
                     int ng = Math.min(255, g + 15);
                     int nb = Math.min(255, b + 140);
-                    r = nr; g = ng; b = nb;
+                    r = nr;
+                    g = ng;
+                    b = nb;
                 }
 
                 if (day) {
@@ -143,27 +175,33 @@ public class AnimatedBackground extends JPanel {
         return out;
     }
 
-    /** Height of the taskbar (the component at the bottom of this panel), so the road sits right above it. */
+    /**
+     * Height of the taskbar (the component at the bottom of this panel), so the
+     * road sits right above it.
+     */
     private int taskbarHeight() {
         if (getLayout() instanceof BorderLayout) {
             Component south = ((BorderLayout) getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-            if (south != null && south.isVisible()) return south.getHeight();
+            if (south != null && south.isVisible())
+                return south.getHeight();
         }
         return 0;
     }
 
-    @Override protected void paintComponent(Graphics g) {
+    @Override
+    protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         BufferedImage bg = Theme.dark ? nightBg : dayBg;
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
         int h = Math.max(1, getHeight() - taskbarHeight());
-        double s = h / (double) BASE_H;                       // whole scene top to bottom
+        double s = h / (double) BASE_H; // whole scene top to bottom
         double imgW = BASE_W * s, x0 = (getWidth() - imgW) / 2;
         g2.drawImage(bg, (int) Math.round(x0), 0, (int) Math.round(x0 + imgW), h, 0, 0, BASE_W, BASE_H, null);
 
-        // extend sideways: tiles of the edge strip, mirrored then normal, so every seam lines up
+        // extend sideways: tiles of the edge strip, mirrored then normal, so every seam
+        // lines up
         double leftW = (LEFT_TO - LEFT_FROM) * s, rightW = (RIGHT_TO - RIGHT_FROM) * s;
         boolean mirror = true;
         for (double right = x0; right > 0; right -= leftW, mirror = !mirror)
@@ -174,7 +212,8 @@ public class AnimatedBackground extends JPanel {
 
         // Ambient sky life + driving jeepney in both modes
         if (Theme.dark) {
-            int[][] stars = {{120, 72}, {260, 110}, {410, 58}, {680, 92}, {890, 64}, {1040, 118}, {1180, 76}};
+            int[][] stars = { { 120, 72 }, { 260, 110 }, { 410, 58 }, { 680, 92 }, { 890, 64 }, { 1040, 118 },
+                    { 1180, 76 } };
             for (int i = 0; i < stars.length; i++) {
                 int alpha = 90 + (int) Math.round(130 * (0.5 + 0.5 * Math.sin(tick * 1.4 + i * 1.3)));
                 g2.setColor(new Color(255, 248, 210, alpha));
@@ -261,7 +300,10 @@ public class AnimatedBackground extends JPanel {
         g2.dispose();
     }
 
-    /** Pixel crescent moon (night) or warm pixel sun (day) tucked in the upper-right sky. */
+    /**
+     * Pixel crescent moon (night) or warm pixel sun (day) tucked in the upper-right
+     * sky.
+     */
     private void drawCelestial(Graphics2D g2, double x0, double s, boolean night) {
         int cx = (int) Math.round(x0 + 1110 * s);
         int cy = (int) Math.round(92 * s);
@@ -276,8 +318,8 @@ public class AnimatedBackground extends JPanel {
             g2.fillOval(cx - midR, cy - midR, midR * 2, midR * 2);
             // Crisp pixel crescent moon
             int[][] cells = {
-                    {0, -3}, {1, -3}, {-1, -2}, {0, -2}, {-2, -1}, {-1, -1},
-                    {-2, 0}, {-1, 0}, {-2, 1}, {-1, 1}, {-1, 2}, {0, 2}, {0, 3}, {1, 3}
+                    { 0, -3 }, { 1, -3 }, { -1, -2 }, { 0, -2 }, { -2, -1 }, { -1, -1 },
+                    { -2, 0 }, { -1, 0 }, { -2, 1 }, { -1, 1 }, { -1, 2 }, { 0, 2 }, { 0, 3 }, { 1, 3 }
             };
             g2.setColor(new Color(0xfff4c2));
             for (int[] c : cells) {
@@ -306,12 +348,15 @@ public class AnimatedBackground extends JPanel {
         }
     }
 
-    /** Nighttime streetlamp glow, breathing UMak building windows, and floating fireflies. */
+    /**
+     * Nighttime streetlamp glow, breathing UMak building windows, and floating
+     * fireflies.
+     */
     private void drawNightCampusLights(Graphics2D g2, double x0, double s) {
         double breathe = 0.5 + 0.5 * Math.sin(tick * 1.2);
 
         // 1) Breathing / blinking UMak building windows
-        int[][] wins = {{382, 420}, {468, 468}, {556, 396}, {642, 492}, {748, 432}, {824, 480}};
+        int[][] wins = { { 382, 420 }, { 468, 468 }, { 556, 396 }, { 642, 492 }, { 748, 432 }, { 824, 480 } };
         int ww = Math.max(4, (int) Math.round(12 * s));
         int wh = Math.max(5, (int) Math.round(16 * s));
         for (int i = 0; i < wins.length; i++) {
@@ -326,7 +371,7 @@ public class AnimatedBackground extends JPanel {
         }
 
         // 2) Warm streetlamp halos along the UMak campus lawn
-        int[] lampX = {352, 916};
+        int[] lampX = { 352, 916 };
         int lampY = (int) Math.round(654 * s);
         for (int lxWorld : lampX) {
             int lx = (int) Math.round(x0 + lxWorld * s);
@@ -356,7 +401,10 @@ public class AnimatedBackground extends JPanel {
         }
     }
 
-    /** Pixel-art Philippine tricycle driving along the lower lane (scaled to match jeepney). */
+    /**
+     * Pixel-art Philippine tricycle driving along the lower lane (scaled to match
+     * jeepney).
+     */
     private void drawTricycle(Graphics2D g2, double x0, double s, double worldX, double worldY, boolean night) {
         double bob = (Math.sin(tick * 8.0 + 1.5) > 0.35) ? -1.5 : 0.0;
         int tx = (int) Math.round(x0 + worldX * s);
@@ -385,8 +433,8 @@ public class AnimatedBackground extends JPanel {
             int beamLen = px * 11;
             int hy = ty + px * 6 + px / 2;
             Polygon cone = new Polygon(
-                    new int[]{tx, tx - beamLen, tx - beamLen},
-                    new int[]{hy, hy - px * 2, hy + px * 3},
+                    new int[] { tx, tx - beamLen, tx - beamLen },
+                    new int[] { hy, hy - px * 2, hy + px * 3 },
                     3);
             g2.setColor(new Color(255, 238, 160, 42));
             g2.fillPolygon(cone);
@@ -412,7 +460,8 @@ public class AnimatedBackground extends JPanel {
         }
     }
 
-    private void drawJeep(Graphics2D g2, BufferedImage jeep, double x0, double s, double worldX, double worldY, double phase, boolean night) {
+    private void drawJeep(Graphics2D g2, BufferedImage jeep, double x0, double s, double worldX, double worldY,
+            double phase, boolean night) {
         double bob = (Math.sin(tick * 7.0 + phase) > 0.35) ? -1.5 : 0.0;
         int jx = (int) Math.round(x0 + worldX * s);
         int jy = (int) Math.round((worldY + bob) * s);
@@ -424,8 +473,8 @@ public class AnimatedBackground extends JPanel {
             int frontX = jx + (int) Math.round(jw * 0.24);
             int hy = jy + (int) Math.round(jh * 0.66);
             Polygon cone = new Polygon(
-                    new int[]{frontX, frontX - beamLen, frontX - beamLen},
-                    new int[]{hy, hy - (int) Math.round(18 * s), hy + (int) Math.round(28 * s)},
+                    new int[] { frontX, frontX - beamLen, frontX - beamLen },
+                    new int[] { hy, hy - (int) Math.round(18 * s), hy + (int) Math.round(28 * s) },
                     3);
             g2.setColor(new Color(255, 238, 160, 42));
             g2.fillPolygon(cone);

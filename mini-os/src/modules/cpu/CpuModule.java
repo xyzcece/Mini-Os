@@ -13,6 +13,7 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 import modules.common.EntryGrid;
 import modules.common.FigmaModule;
+import modules.common.TimeFormat;
 import shared.Fonts;
 import shared.Theme;
 
@@ -41,36 +42,44 @@ public class CpuModule extends FigmaModule {
     private static final long serialVersionUID = 1L;
 
     static final String[] ALGOS = {"FIFO", "SJF", "SRT", "Priority", "Priority (preemptive)", "Round Robin"};
+    private static final double EPS = 1e-9;
 
     /**
-     * Jobs as {AT, RT}; job J# is its position (1..n). Starts with 7 empty jobs for the person to fill in
+     * Jobs as {AT, RT, PRI}; job J# is its position (1..n). Starts with 7 empty jobs for the person to fill in
      * (class example: AT 0,5,10,15,20,25,30 · RT 30,15,25,10,20,5,15 · quantum 10).
      */
     private final transient EntryGrid grid = new EntryGrid("J#", new String[]{"AT", "RT", "PRI"}, i -> "J" + (i + 1), 52, this::onRunPressed);
     { grid.resize(7); }
-    private JTextField quantum;
+    private RoundField quantum;
     private String algoChoice = "FIFO";
     private String quantumText = "";
+    private TimeFormat timeFormat = TimeFormat.MINUTES;
 
     /** Class example (CHECK values above): AT and RT of jobs 1..7, quantum 10. */
     static final String[] SAMPLE_AT = {"0", "5", "10", "15", "20", "25", "30"};
     static final String[] SAMPLE_RT = {"30", "15", "25", "10", "20", "5", "15"};
     static final String[] SAMPLE_PRI = {"3", "1", "4", "2", "5", "1", "3"};
+    static final String[] SAMPLE_AT_HR = {"0", "0.5", "1", "1.5", "2", "2.5", "3"};
+    static final String[] SAMPLE_RT_HR = {"1.5", "0.75", "1.25", "0.5", "1", "0.25", "0.75"};
+    static final String[] SAMPLE_AT_CLK = {"08:00", "08:05", "08:10", "08:15", "08:20", "08:25", "08:30"};
     /** Boundary case: the CPU sits idle from 6 to 20 because no job has arrived yet. */
     static final String[] GAP_AT = {"0", "2", "20", "22"};
     static final String[] GAP_RT = {"4", "2", "5", "3"};
     static final String[] GAP_PRI = {"2", "1", "3", "1"};
+    static final String[] GAP_AT_HR = {"0", "0.5", "4", "4.5"};
+    static final String[] GAP_RT_HR = {"1", "0.5", "1.5", "0.5"};
+    static final String[] GAP_AT_CLK = {"08:00", "08:02", "08:20", "08:22"};
     /** Exceptional case: a blank AT, a negative AT, a zero RT and a letter for a priority. */
     static final String[] BAD_AT = {"0", "", "-3", "8"};
     static final String[] BAD_RT = {"5", "4", "6", "0"};
     static final String[] BAD_PRI = {"1", "2", "x", "1"};
 
     /** Everything the person typed, for Undo and History. */
-    private record State(List<String[]> jobs, String algo, String quantum) {}
+    private record State(List<String[]> jobs, String algo, String quantum, TimeFormat timeFormat) {}
     private final transient InputHistory<State> history = new InputHistory<>();
 
     @Override public String title()    { return "CPU Scheduling"; }
-    @Override public String subtitle() { return "Compare FIFO, SJF, SRT, Priority, and Round Robin (quantum = 10 min)."; }
+    @Override public String subtitle() { return "Compare FIFO, SJF, SRT, Priority, and Round Robin in minutes, hours, or HH:MM."; }
     @Override protected void onUndoPressed() { history.undo(this, snapshot(), this::restore); }
     @Override protected void onRedoPressed() { history.redo(this, snapshot(), this::restore); }
 
@@ -124,10 +133,26 @@ public class CpuModule extends FigmaModule {
         DashedPill hist = new DashedPill("History");
         hist.addActionListener(e -> history.showMenu(hist, this::restore));
         return pillRow(12,
-                pill("Sample data (7 jobs)", () -> load(SAMPLE_AT, SAMPLE_RT, SAMPLE_PRI, "10",
-                        "Loaded the class example (7 jobs, q = 10)")),
-                pill("Idle-gap sample", () -> load(GAP_AT, GAP_RT, GAP_PRI, "3",
-                        "Loaded a case where the CPU is idle from 6 to 20")),
+                pill("Sample data (7 jobs)", () -> {
+                    switch (timeFormat) {
+                        case HOURS -> load(SAMPLE_AT_HR, SAMPLE_RT_HR, SAMPLE_PRI, "0.5",
+                                "Loaded 7-job sample in hours (q = 0.5 hr)");
+                        case CLOCK -> load(SAMPLE_AT_CLK, SAMPLE_RT, SAMPLE_PRI, "10",
+                                "Loaded 7-job sample in HH:MM (q = 10 min)");
+                        default -> load(SAMPLE_AT, SAMPLE_RT, SAMPLE_PRI, "10",
+                                "Loaded the class example (7 jobs, q = 10 min)");
+                    }
+                }),
+                pill("Idle-gap sample", () -> {
+                    switch (timeFormat) {
+                        case HOURS -> load(GAP_AT_HR, GAP_RT_HR, GAP_PRI, "0.5",
+                                "Loaded an idle-gap case in hours (idle from 1.5 to 4)");
+                        case CLOCK -> load(GAP_AT_CLK, GAP_RT, GAP_PRI, "3",
+                                "Loaded an idle-gap case in HH:MM (idle from 08:06 to 08:20)");
+                        default -> load(GAP_AT, GAP_RT, GAP_PRI, "3",
+                                "Loaded a case where the CPU is idle from 6 to 20");
+                    }
+                }),
                 pill("Large sample (20 jobs)", () -> loadRandom(20, new Random(7), "Loaded 20 jobs")),
                 pill("Random", () -> loadRandom(grid.size(), new Random(), "Generated " + grid.size() + " random jobs")),
                 pill("Invalid input test", () -> load(BAD_AT, BAD_RT, BAD_PRI, "0",
@@ -143,7 +168,7 @@ public class CpuModule extends FigmaModule {
 
     private State snapshot() {
         saveFields();
-        return new State(grid.copy(), algoChoice, quantumText);
+        return new State(grid.copy(), algoChoice, quantumText, timeFormat);
     }
 
     /** Puts a snapshot back on screen and runs it. */
@@ -151,6 +176,7 @@ public class CpuModule extends FigmaModule {
         grid.setRows(st.jobs());   // drops the old cells so they are not copied back over the new data
         algoChoice = st.algo();
         quantumText = st.quantum();
+        timeFormat = st.timeFormat() != null ? st.timeFormat() : TimeFormat.MINUTES;
         quantum = null;
         rebuildInputs();
         markInputsDirty();
@@ -160,7 +186,7 @@ public class CpuModule extends FigmaModule {
         history.push(snapshot());
         List<String[]> list = new ArrayList<>();
         for (int i = 0; i < at.length; i++) list.add(new String[]{at[i], rt[i], pri[i]});
-        restore(new State(list, algoChoice, q));
+        restore(new State(list, algoChoice, q, timeFormat));
         showToast(this, toast);
     }
 
@@ -168,11 +194,25 @@ public class CpuModule extends FigmaModule {
         saveFields();
         String[] at = new String[n], rt = new String[n], pri = new String[n];
         for (int i = 0; i < n; i++) {
-            at[i] = String.valueOf(rng.nextInt(4 * n + 1));   // arrivals spread over 0 .. 4n minutes
-            rt[i] = String.valueOf(1 + rng.nextInt(30));      // run time 1 .. 30 minutes
+            switch (timeFormat) {
+                case HOURS -> {
+                    at[i] = TimeFormat.formatNumber(rng.nextInt(2 * n + 1) * 0.5);
+                    rt[i] = TimeFormat.formatNumber((1 + rng.nextInt(6)) * 0.5);
+                }
+                case CLOCK -> {
+                    int mins = 8 * 60 + rng.nextInt(4 * n + 1);
+                    at[i] = TimeFormat.CLOCK.formatTimestamp(mins);
+                    rt[i] = String.valueOf(1 + rng.nextInt(30));
+                }
+                default -> {
+                    at[i] = String.valueOf(rng.nextInt(4 * n + 1));   // arrivals spread over 0 .. 4n minutes
+                    rt[i] = String.valueOf(1 + rng.nextInt(30));      // run time 1 .. 30 minutes
+                }
+            }
             pri[i] = String.valueOf(1 + rng.nextInt(5));      // priority 1 (highest) .. 5
         }
-        load(at, rt, pri, quantum(quantumText) == null ? "10" : quantumText, toast);
+        String defaultQ = timeFormat == TimeFormat.HOURS ? "1" : "10";
+        load(at, rt, pri, parseQuantum(quantumText, timeFormat) == null ? defaultQ : quantumText, toast);
     }
 
     /** +1 / +5 / −1 / Set: changes the number of jobs, keeping what was typed (with Undo). */
@@ -198,12 +238,28 @@ public class CpuModule extends FigmaModule {
         // PRI only matters to the Priority algorithms; for FIFO / SJF / SRT / RR it is hidden (values are kept)
         boolean prio = algoChoice.startsWith("Priority");
         grid.showColumns(prio ? 3 : 2);
-        return grid.box("JOBS", "job", "times in minutes",
+        String atTip = switch (timeFormat) {
+            case HOURS -> "Arrival Time in hours (e.g. 0, 0.5, 1.5)";
+            case CLOCK -> "Arrival Time in HH:MM format (e.g. 08:00, 08:15)";
+            default -> "Arrival Time in minutes (e.g. 0, 5, 10)";
+        };
+        String rtTip = switch (timeFormat) {
+            case HOURS -> "Run / Burst Time in hours (e.g. 0.5, 1.5)";
+            case CLOCK -> "Run / Burst Time in minutes (e.g. 15) or HH:MM (e.g. 0:15)";
+            default -> "Run / Burst Time in minutes (e.g. 10, 30)";
+        };
+        grid.headerTips(atTip, rtTip, "Priority — lower number = higher priority (1 is highest)");
+        String unitNote = switch (timeFormat) {
+            case HOURS -> "times in hours";
+            case CLOCK -> "AT in HH:MM · RT in min (or HH:MM)";
+            default -> "times in minutes";
+        };
+        return grid.box("JOBS", "job", unitNote,
                 "AT = arrival time  ·  RT = run time" + (prio ? "  ·  PRI = priority (1 = highest)" : ""),
                 this::resizeJobs, this::bulkLoad);
     }
 
-    /** Algorithm dropdown, plus the time quantum when Round Robin is picked. */
+    /** Algorithm dropdown, time format toggle, plus the time quantum when Round Robin is picked. */
     private JComponent settings() {
         JPanel s = new JPanel();
         s.setOpaque(false);
@@ -211,11 +267,33 @@ public class CpuModule extends FigmaModule {
         s.add(fieldLabel("Algorithm"));
         s.add(Box.createVerticalStrut(6));
         s.add(new Dropdown(algoChoice, ALGOS, pick -> { saveFields(); algoChoice = pick; rebuildInputs(); markInputsDirty(); }));
+        s.add(Box.createVerticalStrut(10));
+        String fmtHint = switch (timeFormat) {
+            case HOURS -> "e.g. AT = 0.5, RT = 1.5 (hr)";
+            case CLOCK -> "e.g. AT = 08:00, RT = 15 or 0:15";
+            default -> "e.g. AT = 0, RT = 15 (min)";
+        };
+        s.add(labeled("Time format", new Dropdown(timeFormat.label(), TimeFormat.labels(), pick -> {
+            TimeFormat next = TimeFormat.fromLabel(pick);
+            if (next != timeFormat) {
+                history.push(snapshot());
+                timeFormat = next;
+                rebuildInputs();
+                markInputsDirty();
+                showToast(this, "Switched to " + timeFormat.label());
+            }
+        }), fmtHint));
         if (algoChoice.equals("Round Robin")) {
             s.add(Box.createVerticalStrut(10));
-            s.add(fieldLabel("Time quantum (min)"));
+            String qLabel = switch (timeFormat) {
+                case HOURS -> "Time quantum (hr)";
+                case CLOCK -> "Time quantum (min / HH:MM)";
+                default -> "Time quantum (min)";
+            };
+            s.add(fieldLabel(qLabel));
             s.add(Box.createVerticalStrut(6));
             quantum = new RoundField(quantumText);
+            quantum.addActionListener(e -> onRunPressed());
             s.add(quantum);
         }
         return s;
@@ -239,7 +317,9 @@ public class CpuModule extends FigmaModule {
     @Override protected void runSimulation(JPanel r) {
         saveFields();
         grid.clearInvalid();
+        if (quantum != null) quantum.setInvalid(false);
         String algo = algoChoice;
+        TimeFormat tf = timeFormat;
 
         boolean rr = algo.equals("Round Robin"), prio = algo.startsWith("Priority");
         boolean nothingTyped = grid.rows().stream().allMatch(j -> j[0].isEmpty() && j[1].isEmpty() && j[2].isEmpty());
@@ -252,36 +332,66 @@ public class CpuModule extends FigmaModule {
         }
 
         List<Job> list;
-        Integer q = quantum(quantumText);   // only needed for Round Robin
+        Double q = parseQuantum(quantumText, tf);   // only needed for Round Robin
         try {
-            list = readJobs(prio);
-            if (rr && q == null) throw new NumberFormatException("the time quantum must be a whole number more than 0");
-        } catch (NumberFormatException e) {
+            list = readJobs(prio, tf);
+            if (rr) {
+                if (q == null) {
+                    if (quantum != null) quantum.setInvalid(true);
+                    // Re-parse to produce a specific, helpful error message
+                    tf.parseDuration(quantumText, "Time quantum");
+                    throw new IllegalArgumentException("the time quantum must be more than 0");
+                }
+            }
+        } catch (IllegalArgumentException e) {
             r.add(heading(algo.toUpperCase(), null));
             r.add(Box.createVerticalStrut(10));
             r.add(new Notice(false, "Input check", e.getMessage()));
             r.add(Box.createVerticalStrut(6));
-            r.add(body("Rule: every AT and RT is a whole number; AT is 0 or more and RT is more than 0"
+            String rule = switch (tf) {
+                case HOURS -> "Rule: every AT is 0 or more hours and every RT is more than 0 hours";
+                case CLOCK -> "Rule: every AT is HH:MM (00:00–23:59) and every RT is more than 0 min (or HH:MM)";
+                default -> "Rule: every AT is 0 or more minutes and every RT is more than 0 minutes";
+            };
+            r.add(body(rule
                     + (prio ? "; every PRI is a whole number, 0 or more (1 = highest)." : "")
                     + (rr ? "; the time quantum is more than 0." : "."), 12, Theme.muted()));
             return;
         }
 
-        Result res = schedule(algo, list, rr ? q : 1);
-        history.record(String.format("%s · %d jobs · AWT %.3f", rr ? "RR q=" + q : algo, list.size(), res.awt), snapshot());
+        Result res;
+        try {
+            res = schedule(algo, list, rr ? q : 1.0, tf.isClock());
+        } catch (IllegalArgumentException e) {
+            if (rr && quantum != null) quantum.setInvalid(true);
+            r.add(heading(algo.toUpperCase(), null));
+            r.add(Box.createVerticalStrut(10));
+            r.add(new Notice(false, "Input check", e.getMessage()));
+            return;
+        }
+        String u = tf.durationUnit();
+        history.record(String.format("%s · %d jobs · %s · AWT %.3f %s",
+                rr ? "RR q=" + tf.formatDuration(q) : algo, list.size(), tf.label(), res.awt, u), snapshot());
 
         // 1) heading + job table
-        r.add(heading(rr ? "ROUND ROBIN · Q=" + q : algo.toUpperCase(),
-                list.size() + " jobs · times in minutes" + (prio ? " · lower PRI runs first, ties by arrival" : "")));
+        String unitNote = switch (tf) {
+            case HOURS -> "times in hours";
+            case CLOCK -> "AT/ST/FT/CT in HH:MM · durations in min";
+            default -> "times in minutes";
+        };
+        r.add(heading(rr ? "ROUND ROBIN · Q=" + tf.formatDuration(q) + " " + u.toUpperCase() : algo.toUpperCase(),
+                list.size() + " jobs · " + unitNote + (prio ? " · lower PRI runs first, ties by arrival" : "")));
         r.add(Box.createVerticalStrut(10));
         String[][] rows = new String[list.size()][];
         for (int i = 0; i < list.size(); i++) {
             Job j = list.get(i);
-            int st = res.start.get(j.id), ft = res.finish.get(j.id);
-            int tat = ft - j.at, wt = tat - j.rt;
+            double st = res.start.get(j.id), ft = res.finish.get(j.id);
+            double tat = ft - j.at, wt = tat - j.rt;
             rows[i] = prio
-                    ? new String[]{j.id, "" + j.at, "" + j.rt, "" + j.pri, "" + st, "" + ft, "" + wt, "" + ft, "" + tat}
-                    : new String[]{j.id, "" + j.at, "" + j.rt, "" + st, "" + ft, "" + wt, "" + ft, "" + tat};
+                    ? new String[]{j.id, tf.formatTimestamp(j.at), tf.formatDuration(j.rt), "" + j.pri,
+                            tf.formatTimestamp(st), tf.formatTimestamp(ft), tf.formatDuration(wt), tf.formatTimestamp(ft), tf.formatDuration(tat)}
+                    : new String[]{j.id, tf.formatTimestamp(j.at), tf.formatDuration(j.rt),
+                            tf.formatTimestamp(st), tf.formatTimestamp(ft), tf.formatDuration(wt), tf.formatTimestamp(ft), tf.formatDuration(tat)};
         }
         r.add(new DataTable(prio ? new String[]{"J#", "AT", "RT", "PRI", "ST", "FT", "WT", "CT", "TAT"}
                 : new String[]{"J#", "AT", "RT", "ST", "FT", "WT", "CT", "TAT"}, rows, -1));
@@ -289,9 +399,9 @@ public class CpuModule extends FigmaModule {
 
         // 2) averages
         JPanel avg = hRow();
-        avg.add(body(String.format("AWT = %.3f", res.awt), 16, Theme.pink()));
+        avg.add(body(String.format("AWT = %.3f %s", res.awt, u), 16, Theme.pink()));
         avg.add(Box.createHorizontalStrut(28));
-        avg.add(body(String.format("ATAT = %.3f", res.atat), 16, Theme.dark ? Theme.cyan() : Theme.text()));
+        avg.add(body(String.format("ATAT = %.3f %s", res.atat, u), 16, Theme.dark ? Theme.cyan() : Theme.text()));
         avg.add(Box.createHorizontalStrut(28));
         avg.add(body("WT = TAT − RT  ·  TAT = CT − AT", 12, Theme.muted()));
         r.add(pad(avg, 0, 0, false));
@@ -300,7 +410,7 @@ public class CpuModule extends FigmaModule {
         // 3) Gantt chart
         Map<String, Integer> colorOf = new HashMap<>();
         for (Job j : list) colorOf.put(j.id, j.order);
-        Gantt gantt = new Gantt(res.segments, colorOf);
+        Gantt gantt = new Gantt(res.segments, colorOf, tf);
         Row ganttHdr = new Row(new FlowLayout(FlowLayout.LEFT, 8, 0));
         ganttHdr.add(pixelText("GANTT CHART", 7f, Theme.muted(), 0f));
         DashedPill replayBtn = new DashedPill("Replay");
@@ -334,89 +444,99 @@ public class CpuModule extends FigmaModule {
                 cmp[i] = new String[]{ALGOS[i] + " (pick it to set PRI)", "—", "—"};
                 continue;
             }
-            Result x = schedule(ALGOS[i], list, q == null ? 1 : q);
-            cmp[i] = new String[]{ALGOS[i].equals("Round Robin") ? "Round Robin (q=" + q + ")" : ALGOS[i],
-                    String.format("%.3f", x.awt), String.format("%.3f", x.atat)};
+            try {
+                Result x = schedule(ALGOS[i], list, q == null ? 1.0 : q, tf.isClock());
+                cmp[i] = new String[]{ALGOS[i].equals("Round Robin") ? "Round Robin (q=" + tf.formatDuration(q) + " " + u + ")" : ALGOS[i],
+                        String.format("%.3f", x.awt), String.format("%.3f", x.atat)};
+            } catch (IllegalArgumentException ex) {
+                cmp[i] = new String[]{ALGOS[i] + " (q too small)", "—", "—"};
+            }
         }
-        r.add(new DataTable(new String[]{"Algorithm", "AWT", "ATAT"}, cmp, current));
+        r.add(new DataTable(new String[]{"Algorithm", "AWT (" + u + ")", "ATAT (" + u + ")"}, cmp, current));
 
         // 5) the decisions, in words
-        r.add(explainSection(explain(algo, list, res, rr ? q : 1)));
+        r.add(explainSection(explain(algo, list, res, rr ? q : 1.0, tf)));
     }
 
     /** One line per Gantt block: who was ready, which job was picked and why, and what happened. */
-    static List<String> explain(String algo, List<Job> jobs, Result res, int q) {
+    static List<String> explain(String algo, List<Job> jobs, Result res, double q, TimeFormat tf) {
         List<String> out = new ArrayList<>();
+        String u = tf.durationUnit();
         Map<String, Job> byId = new HashMap<>();
         for (Job j : jobs) byId.put(j.id, j);
-        Map<String, Integer> done = new HashMap<>();   // minutes each job has run so far
+        Map<String, Double> done = new HashMap<>();   // time each job has run so far
         out.add(switch (algo) {
             case "SJF" -> "Rule (SJF): when the CPU is free, run the waiting job with the shortest RT to the end; ties go to the earlier arrival.";
             case "SRT" -> "Rule (SRT): always run the job with the least time left; check again whenever a new job arrives.";
             case "Priority" -> "Rule (Priority, non-preemptive): when the CPU is free, run the waiting job with the lowest PRI number to the end; ties go to the earlier arrival.";
             case "Priority (preemptive)" -> "Rule (Priority, preemptive): always run the waiting job with the lowest PRI number; a newly arrived job with a lower PRI takes the CPU.";
-            case "Round Robin" -> "Rule (Round Robin, q = " + q + "): jobs take turns in arrival order; each runs at most " + q + " min, then goes to the back of the line.";
+            case "Round Robin" -> "Rule (Round Robin, q = " + tf.formatDuration(q) + " " + u + "): jobs take turns in arrival order; each runs at most "
+                    + tf.formatDuration(q) + " " + u + ", then goes to the back of the line.";
             default -> "Rule (FIFO): run jobs to the end in the order they arrived.";
         });
         for (Segment s : res.segments) {
             if (s.id == null) {
-                String next = jobs.stream().filter(j -> j.at >= s.to).min(Comparator.comparingInt(j -> j.at))
+                String next = jobs.stream().filter(j -> j.at >= s.to - EPS).min(Comparator.comparingDouble(j -> j.at))
                         .map(j -> "J" + j.id).orElse("the next job");
-                out.add(String.format("t=%d–%d: CPU idle - no job is waiting; %s arrives at %d.", s.from, s.to, next, s.to));
+                out.add(String.format("t=%s–%s: CPU idle - no job is waiting; %s arrives at %s.",
+                        tf.formatTimestamp(s.from), tf.formatTimestamp(s.to), next, tf.formatTimestamp(s.to)));
                 continue;
             }
             Job j = byId.get(s.id);
-            int ran = done.getOrDefault(s.id, 0), left = j.rt - ran, run = s.to - s.from;
+            double ran = done.getOrDefault(s.id, 0.0), left = j.rt - ran, run = s.to - s.from;
             // jobs that were waiting at s.from (arrived, not finished)
             List<String> ready = new ArrayList<>();
             for (Job k : jobs) {
-                int kRan = done.getOrDefault(k.id, 0);
-                if (k.at <= s.from && kRan < k.rt) ready.add("J" + k.id + key(algo, k, k.rt - kRan));
+                double kRan = done.getOrDefault(k.id, 0.0);
+                if (k.at <= s.from + EPS && kRan < k.rt - EPS) ready.add("J" + k.id + key(algo, k, k.rt - kRan, tf));
             }
             String readyText = ready.size() > 8 ? String.join(", ", ready.subList(0, 8)) + ", ..." : String.join(", ", ready);
             String why = switch (algo) {
-                case "SJF" -> "shortest RT = " + j.rt;
-                case "SRT" -> "least time left = " + left;
+                case "SJF" -> "shortest RT = " + tf.formatDuration(j.rt);
+                case "SRT" -> "least time left = " + tf.formatDuration(left);
                 case "Priority", "Priority (preemptive)" -> "lowest PRI = " + j.pri;
                 case "Round Robin" -> "its turn in the line";
-                default -> "arrived first, AT " + j.at;
+                default -> "arrived first, AT " + tf.formatTimestamp(j.at);
             };
-            boolean finishes = run == left;
-            String end = finishes ? "finishes at " + s.to
-                    : algo.equals("Round Robin") ? "used its " + q + " min, " + (left - run) + " left - back of the line"
-                    : "stopped at " + s.to + " by a new arrival, " + (left - run) + " left";
-            out.add(String.format("t=%d: waiting %s → J%s (%s) runs %d–%d, %s.", s.from, readyText, j.id, why, s.from, s.to, end));
+            boolean finishes = Math.abs(run - left) <= 1e-6;
+            String end = finishes ? "finishes at " + tf.formatTimestamp(s.to)
+                    : algo.equals("Round Robin") ? "used its " + tf.formatDuration(q) + " " + u + ", " + tf.formatDuration(left - run) + " left - back of the line"
+                    : "stopped at " + tf.formatTimestamp(s.to) + " by a new arrival, " + tf.formatDuration(left - run) + " left";
+            out.add(String.format("t=%s: waiting %s → J%s (%s) runs %s–%s, %s.",
+                    tf.formatTimestamp(s.from), readyText, j.id, why, tf.formatTimestamp(s.from), tf.formatTimestamp(s.to), end));
             done.put(s.id, ran + run);
         }
         StringBuilder wt = new StringBuilder();
-        int sum = 0;
+        double sum = 0;
         for (Job j : jobs) {
-            int w = res.finish.get(j.id) - j.at - j.rt;
+            double w = res.finish.get(j.id) - j.at - j.rt;
             sum += w;
             if (wt.length() > 0) wt.append(" + ");
-            wt.append(w);
+            wt.append(tf.formatDuration(w));
         }
-        out.add(String.format("WT of each job = CT − AT − RT;  AWT = (%s) ÷ %d = %.2f.",
-                jobs.size() > 12 ? "sum of all WT = " + sum : wt.toString(), jobs.size(), sum / (double) jobs.size()));
-        out.add(String.format("TAT of each job = CT − AT;  ATAT = AWT + average RT = %.2f.", res.atat));
+        out.add(String.format("WT of each job = CT − AT − RT;  AWT = (%s) ÷ %d = %.2f %s.",
+                jobs.size() > 12 ? "sum of all WT = " + tf.formatDuration(sum) : wt.toString(),
+                jobs.size(), sum / jobs.size(), u));
+        out.add(String.format("TAT of each job = CT − AT;  ATAT = AWT + average RT = %.2f %s.", res.atat, u));
         return out;
     }
 
     /** The number the rule compares, shown next to each waiting job. */
-    private static String key(String algo, Job k, int left) {
+    private static String key(String algo, Job k, double left, TimeFormat tf) {
         return switch (algo) {
-            case "SJF" -> " (RT " + k.rt + ")";
-            case "SRT" -> " (left " + left + ")";
+            case "SJF" -> " (RT " + tf.formatDuration(k.rt) + ")";
+            case "SRT" -> " (left " + tf.formatDuration(left) + ")";
             case "Priority", "Priority (preemptive)" -> " (PRI " + k.pri + ")";
             case "Round Robin" -> "";
-            default -> " (AT " + k.at + ")";
+            default -> " (AT " + tf.formatTimestamp(k.at) + ")";
         };
     }
 
-    /** The time quantum if a whole number > 0 was typed, otherwise null. */
-    private static Integer quantum(String s) {
-        try { int q = Integer.parseInt(s.trim()); return q > 0 ? q : null; }
-        catch (NumberFormatException e) { return null; }
+    /** The time quantum if a valid positive duration was typed, otherwise null. */
+    private static Double parseQuantum(String s, TimeFormat tf) {
+        if (s == null || s.trim().isEmpty()) return null;
+        try { return tf.parseDuration(s, "Time quantum"); }
+        catch (IllegalArgumentException e) { return null; }
     }
 
     private JComponent heading(String algo, String note) {
@@ -430,20 +550,19 @@ public class CpuModule extends FigmaModule {
     }
 
     /** Reads every job; PRI is only required when needPri (the Priority algorithm). */
-    private List<Job> readJobs(boolean needPri) {
+    private List<Job> readJobs(boolean needPri, TimeFormat tf) {
         List<Job> list = new ArrayList<>();
         List<String[]> rows = grid.rows();
         for (int i = 0; i < rows.size(); i++) {
-            int n = i + 1, at, rt;
+            int n = i + 1;
+            double at, rt;
             Integer pri = null;
             try {
-                at = whole(rows.get(i)[0], "AT of job " + n);
-                if (at < 0) throw new NumberFormatException("job " + n + ": AT " + at + " is negative - arrival time must be 0 or more");
-            } catch (NumberFormatException e) { grid.markInvalid(i, 0); throw e; }
+                at = tf.parseTimestamp(rows.get(i)[0], "AT of job " + n);
+            } catch (IllegalArgumentException e) { grid.markInvalid(i, 0); throw e; }
             try {
-                rt = whole(rows.get(i)[1], "RT of job " + n);
-                if (rt <= 0) throw new NumberFormatException("job " + n + ": RT " + rt + " - run time must be more than 0");
-            } catch (NumberFormatException e) { grid.markInvalid(i, 1); throw e; }
+                rt = tf.parseDuration(rows.get(i)[1], "RT of job " + n);
+            } catch (IllegalArgumentException e) { grid.markInvalid(i, 1); throw e; }
             String p = rows.get(i)[2];
             if (needPri || !p.isBlank()) {
                 try {
@@ -480,48 +599,68 @@ public class CpuModule extends FigmaModule {
     // ============================ ALGORITHMS ============================
 
     static class Job {
-        final String id; final int at, rt, order; final Integer pri;   // pri is null when not given
-        Job(String id, int at, int rt, Integer pri, int order) { this.id = id; this.at = at; this.rt = rt; this.pri = pri; this.order = order; }
+        final String id; final double at, rt; final int order; final Integer pri;   // pri is null when not given
+        Job(String id, double at, double rt, Integer pri, int order) { this.id = id; this.at = at; this.rt = rt; this.pri = pri; this.order = order; }
     }
 
     /** One block on the Gantt chart. id == null means the CPU is idle. */
     static class Segment {
-        final String id; final int from; int to;
-        Segment(String id, int from, int to) { this.id = id; this.from = from; this.to = to; }
+        final String id; final double from; double to;
+        Segment(String id, double from, double to) { this.id = id; this.from = from; this.to = to; }
     }
 
     static class Result {
         final List<Segment> segments = new ArrayList<>();
-        final Map<String, Integer> start = new HashMap<>(), finish = new HashMap<>();
+        final Map<String, Double> start = new HashMap<>(), finish = new HashMap<>();
         double awt, atat;
     }
 
-    static Result schedule(String algo, List<Job> jobs, int quantum) {
+    private static int cmpDouble(double a, double b) {
+        return Math.abs(a - b) <= EPS ? 0 : Double.compare(a, b);
+    }
+
+    static Result schedule(String algo, List<Job> jobs, double quantum, boolean startAtEarliest) {
+        double startT = startAtEarliest
+                ? jobs.stream().mapToDouble(j -> j.at).min().orElse(0.0)
+                : 0.0;
         Result r = switch (algo) {
-            case "SJF" -> nonPreemptive(jobs, Comparator.<Job>comparingInt(j -> j.rt).thenComparingInt(j -> j.at).thenComparingInt(j -> j.order));
-            case "SRT" -> srt(jobs);
-            case "Priority (preemptive)" -> preemptivePriority(jobs);
+            case "SJF" -> nonPreemptive(jobs, (a, b) -> {
+                int c = cmpDouble(a.rt, b.rt);
+                if (c != 0) return c;
+                c = cmpDouble(a.at, b.at);
+                return c != 0 ? c : Integer.compare(a.order, b.order);
+            }, startT);
+            case "SRT" -> srt(jobs, startT);
+            case "Priority (preemptive)" -> preemptivePriority(jobs, startT);
             // Priority (non-preemptive): of the jobs that have arrived, run the lowest PRI number to the end
-            case "Priority" -> nonPreemptive(jobs, Comparator.<Job>comparingInt(j -> j.pri).thenComparingInt(j -> j.at).thenComparingInt(j -> j.order));
-            case "Round Robin" -> roundRobin(jobs, quantum);
-            default -> nonPreemptive(jobs, Comparator.<Job>comparingInt(j -> j.at).thenComparingInt(j -> j.order));
+            case "Priority" -> nonPreemptive(jobs, (a, b) -> {
+                int c = Integer.compare(a.pri, b.pri);
+                if (c != 0) return c;
+                c = cmpDouble(a.at, b.at);
+                return c != 0 ? c : Integer.compare(a.order, b.order);
+            }, startT);
+            case "Round Robin" -> roundRobin(jobs, quantum, startT);
+            default -> nonPreemptive(jobs, (a, b) -> {
+                int c = cmpDouble(a.at, b.at);
+                return c != 0 ? c : Integer.compare(a.order, b.order);
+            }, startT);
         };
         double w = 0, t = 0;
-        for (Job j : jobs) { int tat = r.finish.get(j.id) - j.at; t += tat; w += tat - j.rt; }
+        for (Job j : jobs) { double tat = r.finish.get(j.id) - j.at; t += tat; w += tat - j.rt; }
         r.awt = w / jobs.size(); r.atat = t / jobs.size();
         return r;
     }
 
     /** FIFO and SJF: pick a job from the ones that have arrived and run it to the end. */
-    static Result nonPreemptive(List<Job> jobs, Comparator<Job> pick) {
+    static Result nonPreemptive(List<Job> jobs, Comparator<Job> pick, double startT) {
         Result r = new Result();
         List<Job> pending = new ArrayList<>(jobs);
-        int t = 0;
+        double t = startT;
         while (!pending.isEmpty()) {
-            final int now = t;
-            Optional<Job> next = pending.stream().filter(j -> j.at <= now).min(pick);
+            final double now = t;
+            Optional<Job> next = pending.stream().filter(j -> j.at <= now + EPS).min(pick);
             if (!next.isPresent()) {
-                int arrive = pending.stream().mapToInt(j -> j.at).min().getAsInt();
+                double arrive = pending.stream().mapToDouble(j -> j.at).min().getAsDouble();
                 addSegment(r, null, t, arrive); t = arrive; continue;
             }
             Job j = next.get();
@@ -535,24 +674,30 @@ public class CpuModule extends FigmaModule {
     }
 
     /** SRT: always run the job with the shortest remaining time; re-check whenever a new job arrives. */
-    static Result srt(List<Job> jobs) {
+    static Result srt(List<Job> jobs, double startT) {
         Result r = new Result();
-        Map<String, Integer> rem = new HashMap<>();
+        Map<String, Double> rem = new HashMap<>();
         for (Job j : jobs) rem.put(j.id, j.rt);
-        int t = 0;
+        double t = startT;
         while (r.finish.size() < jobs.size()) {
-            final int now = t;
-            Optional<Job> next = jobs.stream().filter(j -> j.at <= now && !r.finish.containsKey(j.id))
-                    .min(Comparator.<Job>comparingInt(j -> rem.get(j.id)).thenComparingInt(j -> j.at).thenComparingInt(j -> j.order));
-            int nextArrival = jobs.stream().filter(j -> j.at > now).mapToInt(j -> j.at).min().orElse(Integer.MAX_VALUE);
+            final double now = t;
+            Optional<Job> next = jobs.stream().filter(j -> j.at <= now + EPS && !r.finish.containsKey(j.id))
+                    .min((a, b) -> {
+                        int c = cmpDouble(rem.get(a.id), rem.get(b.id));
+                        if (c != 0) return c;
+                        c = cmpDouble(a.at, b.at);
+                        return c != 0 ? c : Integer.compare(a.order, b.order);
+                    });
+            double nextArrival = jobs.stream().filter(j -> j.at > now + EPS).mapToDouble(j -> j.at).min().orElse(Double.POSITIVE_INFINITY);
             if (!next.isPresent()) { addSegment(r, null, t, nextArrival); t = nextArrival; continue; }
             Job j = next.get();
-            int run = Math.min(rem.get(j.id), nextArrival - t);
+            double run = Math.min(rem.get(j.id), nextArrival - t);
             r.start.putIfAbsent(j.id, t);
             addSegment(r, j.id, t, t + run);
             t += run;
-            rem.put(j.id, rem.get(j.id) - run);
-            if (rem.get(j.id) == 0) r.finish.put(j.id, t);
+            double left = rem.get(j.id) - run;
+            if (left <= EPS) { rem.put(j.id, 0.0); r.finish.put(j.id, t); }
+            else { rem.put(j.id, left); }
         }
         return r;
     }
@@ -561,70 +706,87 @@ public class CpuModule extends FigmaModule {
      * Priority (preemptive): always run the waiting job with the lowest PRI number; re-check whenever a
      * new job arrives, so a more important arrival takes the CPU. Ties: earlier arrival, then job number.
      */
-    static Result preemptivePriority(List<Job> jobs) {
+    static Result preemptivePriority(List<Job> jobs, double startT) {
         Result r = new Result();
-        Map<String, Integer> rem = new HashMap<>();
+        Map<String, Double> rem = new HashMap<>();
         for (Job j : jobs) rem.put(j.id, j.rt);
-        int t = 0;
+        double t = startT;
         while (r.finish.size() < jobs.size()) {
-            final int now = t;
-            Optional<Job> next = jobs.stream().filter(j -> j.at <= now && !r.finish.containsKey(j.id))
-                    .min(Comparator.<Job>comparingInt(j -> j.pri).thenComparingInt(j -> j.at).thenComparingInt(j -> j.order));
-            int nextArrival = jobs.stream().filter(j -> j.at > now).mapToInt(j -> j.at).min().orElse(Integer.MAX_VALUE);
+            final double now = t;
+            Optional<Job> next = jobs.stream().filter(j -> j.at <= now + EPS && !r.finish.containsKey(j.id))
+                    .min((a, b) -> {
+                        int c = Integer.compare(a.pri, b.pri);
+                        if (c != 0) return c;
+                        c = cmpDouble(a.at, b.at);
+                        return c != 0 ? c : Integer.compare(a.order, b.order);
+                    });
+            double nextArrival = jobs.stream().filter(j -> j.at > now + EPS).mapToDouble(j -> j.at).min().orElse(Double.POSITIVE_INFINITY);
             if (!next.isPresent()) { addSegment(r, null, t, nextArrival); t = nextArrival; continue; }
             Job j = next.get();
-            int run = Math.min(rem.get(j.id), nextArrival - t);
+            double run = Math.min(rem.get(j.id), nextArrival - t);
             r.start.putIfAbsent(j.id, t);
             addSegment(r, j.id, t, t + run);
             t += run;
-            rem.put(j.id, rem.get(j.id) - run);
-            if (rem.get(j.id) == 0) r.finish.put(j.id, t);
+            double left = rem.get(j.id) - run;
+            if (left <= EPS) { rem.put(j.id, 0.0); r.finish.put(j.id, t); }
+            else { rem.put(j.id, left); }
         }
         return r;
     }
 
     /** Round Robin: each job runs for at most one quantum, then goes to the back of the line. */
-    static Result roundRobin(List<Job> jobs, int quantum) {
+    static Result roundRobin(List<Job> jobs, double quantum, double startT) {
+        long estSlices = 0;
+        for (Job j : jobs) {
+            estSlices += (long) Math.ceil(j.rt / quantum);
+            if (estSlices > 10000) {
+                throw new IllegalArgumentException("the time quantum is too small for these run times (would create too many slices)");
+            }
+        }
         Result r = new Result();
         List<Job> byArrival = new ArrayList<>(jobs);
-        byArrival.sort(Comparator.<Job>comparingInt(j -> j.at).thenComparingInt(j -> j.order));
-        Map<String, Integer> rem = new HashMap<>();
+        byArrival.sort((a, b) -> {
+            int c = cmpDouble(a.at, b.at);
+            return c != 0 ? c : Integer.compare(a.order, b.order);
+        });
+        Map<String, Double> rem = new HashMap<>();
         for (Job j : jobs) rem.put(j.id, j.rt);
         Deque<Job> queue = new ArrayDeque<>();
         Set<String> admitted = new HashSet<>();
-        int t = 0;
+        double t = startT;
         t = admit(byArrival, admitted, queue, t);
         while (r.finish.size() < jobs.size()) {
             if (queue.isEmpty()) {
-                final int now = t;
-                int arrive = byArrival.stream().filter(j -> !admitted.contains(j.id)).mapToInt(j -> j.at).min().getAsInt();
+                final double now = t;
+                double arrive = byArrival.stream().filter(j -> !admitted.contains(j.id)).mapToDouble(j -> j.at).min().getAsDouble();
                 addSegment(r, null, now, arrive); t = arrive;
                 admit(byArrival, admitted, queue, t);
                 continue;
             }
             Job j = queue.poll();
-            int run = Math.min(quantum, rem.get(j.id));
+            double run = Math.min(quantum, rem.get(j.id));
             r.start.putIfAbsent(j.id, t);
             addSegment(r, j.id, t, t + run);
             t += run;
-            rem.put(j.id, rem.get(j.id) - run);
+            double left = rem.get(j.id) - run;
             admit(byArrival, admitted, queue, t);          // new arrivals line up first
-            if (rem.get(j.id) > 0) queue.add(j); else r.finish.put(j.id, t);
+            if (left > EPS) { rem.put(j.id, left); queue.add(j); }
+            else { rem.put(j.id, 0.0); r.finish.put(j.id, t); }
         }
         return r;
     }
 
-    private static int admit(List<Job> byArrival, Set<String> admitted, Deque<Job> queue, int t) {
-        for (Job j : byArrival) if (j.at <= t && admitted.add(j.id)) queue.add(j);
+    private static double admit(List<Job> byArrival, Set<String> admitted, Deque<Job> queue, double t) {
+        for (Job j : byArrival) if (j.at <= t + EPS && admitted.add(j.id)) queue.add(j);
         return t;
     }
 
     /** Adds a block, joining it to the previous one if the same job keeps running. */
-    private static void addSegment(Result r, String id, int from, int to) {
-        if (to <= from) return;
+    private static void addSegment(Result r, String id, double from, double to) {
+        if (to <= from + EPS) return;
         if (!r.segments.isEmpty()) {
             Segment last = r.segments.get(r.segments.size() - 1);
-            if (Objects.equals(last.id, id) && last.to == from) { last.to = to; return; }
+            if (Objects.equals(last.id, id) && Math.abs(last.to - from) <= EPS) { last.to = to; return; }
         }
         r.segments.add(new Segment(id, from, to));
     }
@@ -680,10 +842,11 @@ public class CpuModule extends FigmaModule {
         private static final long serialVersionUID = 1L;
         static final int BAR = 34;
         private final transient List<Segment> segs; private final transient Map<String, Integer> colorOf;
+        private final TimeFormat timeFormat;
         private double animProgress;
         private javax.swing.Timer animTimer;
-        Gantt(List<Segment> segs, Map<String, Integer> colorOf) {
-            this.segs = segs; this.colorOf = colorOf;
+        Gantt(List<Segment> segs, Map<String, Integer> colorOf, TimeFormat timeFormat) {
+            this.segs = segs; this.colorOf = colorOf; this.timeFormat = timeFormat;
             this.animProgress = segs.size();
             setAlignmentX(LEFT_ALIGNMENT);
         }
@@ -719,8 +882,9 @@ public class CpuModule extends FigmaModule {
         @Override protected void paintComponent(Graphics g) {
             if (segs.isEmpty()) return;
             Graphics2D g2 = smooth(g);
-            int w = getWidth(), start = segs.get(0).from, end = segs.get(segs.size() - 1).to;
-            double scale = (w - 3) / (double) Math.max(1, end - start);
+            int w = getWidth();
+            double start = segs.get(0).from, end = segs.get(segs.size() - 1).to;
+            double scale = (w - 3) / Math.max(1e-6, end - start);
             RoundRectangle2D bar = new RoundRectangle2D.Double(0.75, 0.75, w - 1.5, BAR + 1.5, 16, 16);
 
             g2.setColor(Theme.panel());
@@ -752,13 +916,13 @@ public class CpuModule extends FigmaModule {
             // time marks at every visible block edge
             g2.setFont(Fonts.body(10f)); g2.setColor(Theme.muted());
             FontMetrics fm = g2.getFontMetrics();
-            List<Integer> marks = new ArrayList<>();
+            List<Double> marks = new ArrayList<>();
             int visibleEdges = Math.min(segs.size(), (int) Math.ceil(animProgress));
             for (int i = 0; i < visibleEdges; i++) marks.add(segs.get(i).from);
             if (visibleEdges > 0) marks.add(segs.get(visibleEdges - 1).to);
             double lastRight = -100;
-            for (int t : marks) {
-                String s = String.valueOf(t);
+            for (double t : marks) {
+                String s = timeFormat.formatTimestamp(t);
                 int tw = fm.stringWidth(s);
                 double x = 1.5 + (t - start) * scale, lx = Math.max(0, Math.min(w - tw, x - tw / 2.0));
                 if (lx < lastRight + 4) continue;

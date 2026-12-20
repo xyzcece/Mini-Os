@@ -18,6 +18,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import modules.common.FigmaModule;
+import modules.common.TimeFormat;
 import shared.Fonts;
 import shared.Theme;
 
@@ -42,26 +43,27 @@ public class MultiprogrammingModule extends FigmaModule {
     private DefaultTableModel jobTableModel;
     private RoundField ioWait, start, countField;
     private String ioWaitText = "", startText = "";
+    private TimeFormat timeFormat = TimeFormat.MINUTES;
     private boolean hasRun = false;
     private final transient List<HistoryItem> history = new ArrayList<>();
     private final transient Deque<UndoState> undoStack = new ArrayDeque<>();
     private final transient Deque<UndoState> redoStack = new ArrayDeque<>();
 
-    private record HistoryItem(String label, List<String[]> rows, String ioWait, String start) {}
-    private record UndoState(List<String[]> rows, String ioWait, String start) {}
+    private record HistoryItem(String label, List<String[]> rows, String ioWait, String start, TimeFormat timeFormat) {}
+    private record UndoState(List<String[]> rows, String ioWait, String start, TimeFormat timeFormat) {}
 
     @Override public String title()    { return "Multiprogramming"; }
-    @Override public String subtitle() { return "Share the CPU between jobs and track the time each job has left."; }
+    @Override public String subtitle() { return "Share the CPU between jobs in minutes, hours, or HH:MM and track remaining time."; }
     @Override protected void onUndoPressed() {
         if (undoStack.isEmpty()) { showToast(this, "Nothing to undo"); return; }
         saveFields();
         List<String[]> cur = new ArrayList<>();
         for (String[] j : jobs) cur.add(new String[]{j[0], j[1]});
-        redoStack.push(new UndoState(cur, ioWaitText, startText));
+        redoStack.push(new UndoState(cur, ioWaitText, startText, timeFormat));
         UndoState prev = undoStack.pop();
         String[][] arr = prev.rows().toArray(new String[0][]);
         hasRun = false;
-        loadPreset(arr, prev.ioWait(), prev.start());
+        loadPreset(arr, prev.ioWait(), prev.start(), prev.timeFormat());
         showToast(this, "Undid · Ctrl+Y to redo");
     }
 
@@ -70,11 +72,11 @@ public class MultiprogrammingModule extends FigmaModule {
         saveFields();
         List<String[]> cur = new ArrayList<>();
         for (String[] j : jobs) cur.add(new String[]{j[0], j[1]});
-        undoStack.push(new UndoState(cur, ioWaitText, startText));
+        undoStack.push(new UndoState(cur, ioWaitText, startText, timeFormat));
         UndoState next = redoStack.pop();
         String[][] arr = next.rows().toArray(new String[0][]);
         hasRun = false;
-        loadPreset(arr, next.ioWait(), next.start());
+        loadPreset(arr, next.ioWait(), next.start(), next.timeFormat());
         showToast(this, "Redid change");
     }
 
@@ -136,9 +138,10 @@ public class MultiprogrammingModule extends FigmaModule {
         teacherBtn.addActionListener(e -> {
             pushUndo();
             hasRun = false;
+            TimeFormat targetFmt = timeFormat == TimeFormat.CLOCK ? TimeFormat.HOURS : timeFormat;
             loadPreset(new String[][]{{"7.4", "0.4"}, {"7.9", "0.6"}, {"8.1", "0.3"}, {"8.3", "0.2"}, {"8.4", "0.1"}},
-                    "0", "7.4");
-            showToast(this, "Loaded 5-job sample — press RUN SIMULATION");
+                    "0", "7.4", targetFmt);
+            showToast(this, "Loaded 5-job sample (" + targetFmt.label() + ") — press RUN SIMULATION");
         });
 
         DashedPill io80Btn = new DashedPill("Sample (80% I/O)");
@@ -146,20 +149,28 @@ public class MultiprogrammingModule extends FigmaModule {
             pushUndo();
             hasRun = false;
             loadPreset(new String[][]{{"10:00", "4"}, {"10:10", "3"}, {"10:15", "2"}, {"10:20", "2"}},
-                    "80", "10:00");
-            showToast(this, "Loaded 80% I/O example — press RUN SIMULATION");
+                    "80", "10:00", TimeFormat.CLOCK);
+            showToast(this, "Loaded 80% I/O example (HH:MM) — press RUN SIMULATION");
         });
 
         DashedPill largeBtn = new DashedPill("Large sample (15)");
         largeBtn.addActionListener(e -> {
             pushUndo();
             hasRun = false;
-            loadPreset(new String[][]{
-                        {"0", "2.0"}, {"0.5", "1.5"}, {"1.0", "2.5"}, {"1.5", "1.0"}, {"2.0", "1.8"},
-                        {"2.5", "1.2"}, {"3.0", "2.2"}, {"3.5", "0.8"}, {"4.0", "1.6"}, {"4.5", "1.4"},
-                        {"5.0", "2.0"}, {"5.5", "1.1"}, {"6.0", "0.9"}, {"6.5", "1.3"}, {"7.0", "1.0"}
-                }, "0", "0");
-            showToast(this, "Loaded 15 jobs — press RUN SIMULATION");
+            if (timeFormat == TimeFormat.CLOCK) {
+                loadPreset(new String[][]{
+                            {"08:00", "4"}, {"08:05", "3"}, {"08:10", "5"}, {"08:15", "2"}, {"08:20", "3.5"},
+                            {"08:25", "2.5"}, {"08:30", "4"}, {"08:35", "1.5"}, {"08:40", "3"}, {"08:45", "2.5"},
+                            {"08:50", "4"}, {"08:55", "2"}, {"09:00", "1.8"}, {"09:05", "2.6"}, {"09:10", "2"}
+                    }, "0", "08:00", TimeFormat.CLOCK);
+            } else {
+                loadPreset(new String[][]{
+                            {"0", "2.0"}, {"0.5", "1.5"}, {"1.0", "2.5"}, {"1.5", "1.0"}, {"2.0", "1.8"},
+                            {"2.5", "1.2"}, {"3.0", "2.2"}, {"3.5", "0.8"}, {"4.0", "1.6"}, {"4.5", "1.4"},
+                            {"5.0", "2.0"}, {"5.5", "1.1"}, {"6.0", "0.9"}, {"6.5", "1.3"}, {"7.0", "1.0"}
+                    }, "0", "0", timeFormat);
+            }
+            showToast(this, "Loaded 15 jobs (" + timeFormat.label() + ") — press RUN SIMULATION");
         });
 
         DashedPill histBtn = new DashedPill("History");
@@ -172,7 +183,7 @@ public class MultiprogrammingModule extends FigmaModule {
         clearBtn.addActionListener(e -> {
             pushUndo();
             hasRun = false;
-            loadPreset(new String[][]{{"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}}, "", "");
+            loadPreset(new String[][]{{"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}}, "", "", timeFormat);
             showToast(this, "Cleared · Ctrl+Z to undo");
         });
 
@@ -180,7 +191,7 @@ public class MultiprogrammingModule extends FigmaModule {
         badBtn.addActionListener(e -> {
             pushUndo();
             hasRun = true;
-            loadPreset(new String[][]{{"7.4", "0.4"}, {"abc", "0.3"}, {"7.6", "-1"}, {"8.0", ""}}, "150", "");
+            loadPreset(new String[][]{{"7.4", "0.4"}, {"abc", "0.3"}, {"7.6", "-1"}, {"8.0", ""}}, "150", "", timeFormat);
             showToast(this, "Loaded bad input - the result card shows what to fix");
         });
 
@@ -204,16 +215,17 @@ public class MultiprogrammingModule extends FigmaModule {
         saveFields();
         List<String[]> copy = new ArrayList<>();
         for (String[] j : jobs) copy.add(new String[]{j[0], j[1]});
-        undoStack.push(new UndoState(copy, ioWaitText, startText));
+        undoStack.push(new UndoState(copy, ioWaitText, startText, timeFormat));
         redoStack.clear();
         if (undoStack.size() > 50) undoStack.removeLast();
     }
 
-    private void loadPreset(String[][] data, String io, String st) {
+    private void loadPreset(String[][] data, String io, String st, TimeFormat fmt) {
         jobs.clear();
         for (String[] row : data) jobs.add(new String[]{row[0], row[1]});
         ioWaitText = io;
         startText = st;
+        timeFormat = fmt != null ? fmt : TimeFormat.MINUTES;
         jobFields.clear();
         jobTable = null;
         jobTableModel = null;
@@ -231,7 +243,12 @@ public class MultiprogrammingModule extends FigmaModule {
         JPanel head = hRow();
         head.add(pixelText("JOBS", 7f, Theme.dark ? new Color(0xff8fd0) : Theme.pink(), 0f));
         head.add(Box.createHorizontalStrut(10));
-        head.add(body(jobs.size() + (jobs.size() == 1 ? " job" : " jobs") + " · decimal or HH:mm", 11, Theme.muted()));
+        String unitNote = switch (timeFormat) {
+            case HOURS -> "times in hours";
+            case CLOCK -> "AT in HH:MM · BT in min (or HH:MM)";
+            default -> "times in minutes";
+        };
+        head.add(body(jobs.size() + (jobs.size() == 1 ? " job" : " jobs") + " · " + unitNote, 11, Theme.muted()));
         b.add(head);
         b.add(Box.createVerticalStrut(6));
 
@@ -336,8 +353,16 @@ public class MultiprogrammingModule extends FigmaModule {
                 int col = columnAtPoint(e.getPoint());
                 return switch (col) {
                     case 0 -> "Job identifier (J1..Jn)";
-                    case 1 -> "Arrival Time — decimal minutes (e.g. 7.4) or HH:mm (e.g. 10:00)";
-                    case 2 -> "Burst Time — CPU time required in minutes";
+                    case 1 -> switch (timeFormat) {
+                        case HOURS -> "Arrival Time in hours (e.g. 7.4, 8.1)";
+                        case CLOCK -> "Arrival Time in HH:MM format (e.g. 10:00)";
+                        default -> "Arrival Time in minutes (e.g. 0, 5, 7.4)";
+                    };
+                    case 2 -> switch (timeFormat) {
+                        case HOURS -> "Burst Time — CPU time required in hours (e.g. 0.4)";
+                        case CLOCK -> "Burst Time — CPU time in minutes (e.g. 4) or HH:MM (e.g. 0:04)";
+                        default -> "Burst Time — CPU time required in minutes (e.g. 4, 0.4)";
+                    };
                     case 3 -> showDel ? "Click × on a row to delete it" : null;
                     default -> null;
                 };
@@ -565,7 +590,7 @@ public class MultiprogrammingModule extends FigmaModule {
                 firstLine = false;
                 String norm = t.replaceAll("(?<=\\d),(?=\\d{3}(\\D|$))", "");
                 String[] parts = norm.contains("\t") ? norm.split("\\t+") : norm.split("[\\t,;\\s]+");
-                int skip = (parts.length >= 3 && !parts[0].trim().matches("-?\\d+([.,]\\d+)?") && !parts[0].trim().contains(":")) ? 1 : 0;
+                int skip = (parts.length >= 3 && !parts[0].trim().matches("-?(\\.\\d+|\\d+([.,]\\d+)?)") && !parts[0].trim().contains(":")) ? 1 : 0;
                 if (parts.length - skip < 2) continue;
                 String a = parts[skip].trim(), b = parts[skip + 1].trim();
                 if (a.matches("-?\\d+,\\d{1,2}")) a = a.replace(',', '.');
@@ -662,20 +687,45 @@ public class MultiprogrammingModule extends FigmaModule {
         }
     }
 
-    /** Right-hand settings column: I/O wait % and Start time. */
+    /** Right-hand settings column: Time format, I/O wait % and Start time. */
     private JComponent settings() {
         JPanel s = new JPanel();
         s.setOpaque(false);
         s.setLayout(new BoxLayout(s, BoxLayout.Y_AXIS));
+
+        String fmtHint = switch (timeFormat) {
+            case HOURS -> "e.g. AT = 7.4, BT = 0.4 (hr)";
+            case CLOCK -> "e.g. AT = 10:00, BT = 4 or 0:04";
+            default -> "e.g. AT = 0, BT = 4 (min)";
+        };
+        Dropdown fmtDrop = new Dropdown(timeFormat.label(), TimeFormat.labels(), pick -> {
+            TimeFormat next = TimeFormat.fromLabel(pick);
+            if (next != timeFormat) {
+                pushUndo();
+                timeFormat = next;
+                hasRun = false;
+                rebuildInputs();
+                markInputsDirty();
+                showToast(this, "Switched to " + timeFormat.label());
+            }
+        });
 
         ioWait = new RoundField(ioWaitText);
         ioWait.addActionListener(e -> onRunPressed());
         start = new RoundField(startText);
         start.addActionListener(e -> onRunPressed());
 
+        String startHint = switch (timeFormat) {
+            case HOURS -> "auto from first AT if blank (hr)";
+            case CLOCK -> "auto from first AT if blank (HH:MM)";
+            default -> "auto from first AT if blank (min)";
+        };
+
+        s.add(labeled("Time format", fmtDrop, fmtHint));
+        s.add(Box.createVerticalStrut(10));
         s.add(labeled("I/O wait %", ioWait, "0% = pure CPU (default)"));
         s.add(Box.createVerticalStrut(10));
-        s.add(labeled("Start time", start, "auto from first AT if blank"));
+        s.add(labeled("Start time", start, startHint));
         return s;
     }
 
@@ -743,20 +793,18 @@ public class MultiprogrammingModule extends FigmaModule {
             return;
         }
 
+        TimeFormat tf = timeFormat;
+        String u = tf.durationUnit();
         double p = 0, startMin = 0, parsedStart = 0;
-        boolean clockMode = false;
         String startRaw = startText.trim();
         boolean bad = false;
         List<String> problems = new ArrayList<>();
         boolean startOk = true;
         try {
-            boolean anyColon = false;
-            for (String[] j : jobs) if (j[0].contains(":")) { anyColon = true; break; }
-            clockMode = startRaw.isEmpty() ? anyColon : startRaw.contains(":");
-            parsedStart = startRaw.isEmpty() ? 0.0 : parseStartTime(startRaw);
+            parsedStart = startRaw.isEmpty() ? 0.0 : tf.parseTimestamp(startRaw, "Start time");
         } catch (IllegalArgumentException e) {
             if (start != null) start.setInvalid(true); bad = true; startOk = false;
-            problems.add("the start time (\"" + startRaw + "\") is not a time like 7.4 or 10:00");
+            problems.add(e.getMessage());
         }
         try {
             p = parseIoWait(ioWaitText);
@@ -769,7 +817,7 @@ public class MultiprogrammingModule extends FigmaModule {
         {   // check the jobs even when another field is wrong, so every problem shows at once
             boolean startGiven = !startRaw.isEmpty() && startOk;
             try {
-                jobList = parseJobRows(jobs, parsedStart, clockMode, startGiven);
+                jobList = parseJobRows(jobs, parsedStart, tf, startGiven);
                 if (startRaw.isEmpty()) {
                     double earliest = jobList.get(0).arrivalMin;
                     for (Job j : jobList) earliest = Math.min(earliest, j.arrivalMin);
@@ -778,7 +826,7 @@ public class MultiprogrammingModule extends FigmaModule {
                     startMin = parsedStart;
                 }
             } catch (IllegalArgumentException e) {
-                markInvalidJobFields(parsedStart, clockMode, startGiven);
+                markInvalidJobFields(parsedStart, tf, startGiven);
                 bad = true;
                 problems.add(jobProblem(e.getMessage()));
             }
@@ -787,31 +835,35 @@ public class MultiprogrammingModule extends FigmaModule {
             r.add(new Notice(false, "Input check", problems.isEmpty() ? "check the highlighted fields" : problems.get(0)));
             for (int i = 1; i < problems.size(); i++) { r.add(Box.createVerticalStrut(6)); r.add(new Notice(false, "Also", problems.get(i))); }
             r.add(Box.createVerticalStrut(6));
-            r.add(body("Rule: every job needs AT (not before the start time) and BT more than 0; I/O wait is 0% to 99.9%.",
-                    12, Theme.muted()));
+            String rule = switch (tf) {
+                case HOURS -> "Rule: every job needs AT (hours, not before Start time) and BT > 0 (hours); I/O wait is 0% to 99.9%.";
+                case CLOCK -> "Rule: every job needs AT in HH:MM (not before Start time) and BT > 0 min (or HH:MM); I/O wait is 0% to 99.9%.";
+                default -> "Rule: every job needs AT (minutes, not before Start time) and BT > 0 (minutes); I/O wait is 0% to 99.9%.";
+            };
+            r.add(body(rule, 12, Theme.muted()));
             return;
         }
 
         Result res = simulate(jobList, p, startMin);
-        recordHistory(String.format("%d jobs · %.0f%% I/O · done %s",
-                jobList.size(), p * 100, formatTime(res.endTime, clockMode)));
+        recordHistory(String.format("%d jobs · %.0f%% I/O · %s · done %s",
+                jobList.size(), p * 100, tf.label(), formatTime(res.endTime, tf)));
         double totalCpu = 0;
         for (Job j : jobList) totalCpu += j.cpuMin;
 
         // 1) Summary cards
         Row cards = new Row(new GridLayout(1, 3, 12, 0));
-        cards.add(new SummaryCard("START TIME", formatTime(startMin, clockMode),
+        cards.add(new SummaryCard("START TIME", formatTime(startMin, tf),
                 jobList.size() + " jobs · " + String.format("%.0f%% I/O wait", p * 100), false));
-        cards.add(new SummaryCard("LAST JOB DONE", formatTime(res.endTime, clockMode),
+        cards.add(new SummaryCard("LAST JOB DONE", formatTime(res.endTime, tf),
                 "all jobs finished", true));
-        cards.add(new SummaryCard("TOTAL ELAPSED", String.format("%.3f", res.endTime - startMin),
-                String.format("%.3f BT total", totalCpu), false));
+        cards.add(new SummaryCard("TOTAL ELAPSED", String.format("%.3f %s", res.endTime - startMin, u),
+                String.format("%.3f %s BT total", totalCpu, u), false));
         r.add(cards);
         r.add(Box.createVerticalStrut(14));
 
         // 2) Main 8-column event table + CPU utilization timeline (collapsible + hover-synced)
-        MultiTable table = new MultiTable(res.rows, clockMode);
-        MultiTimeline timeline = new MultiTimeline(res.slices, clockMode);
+        MultiTable table = new MultiTable(res.rows, tf);
+        MultiTimeline timeline = new MultiTimeline(res.slices, tf);
         table.onHoverRow(rowIdx -> timeline.setHighlightedSlice(rowIdx));
         timeline.onHoverSlice(sliceIdx -> table.setHighlightedRow(sliceIdx));
 
@@ -841,21 +893,21 @@ public class MultiprogrammingModule extends FigmaModule {
             double fin = res.finishTime.get(j.order);
             summary[i] = new String[]{
                     j.id,
-                    formatTime(j.arrivalMin, clockMode),
-                    String.format("%.2f", j.cpuMin),
-                    formatTime(fin, clockMode),
-                    String.format("%.2f", fin - j.arrivalMin)
+                    formatTime(j.arrivalMin, tf),
+                    String.format("%.2f %s", j.cpuMin, u),
+                    formatTime(fin, tf),
+                    String.format("%.2f %s", fin - j.arrivalMin, u)
             };
         }
         r.add(collapsibleSection("JOB COMPLETION SUMMARY", cappedScroll(new JobSummaryTable(summary), 320)));
-        r.add(explainSection(explainNotes(p), explain(res, p, startMin, clockMode),
-                "Last job done at " + formatTime(res.endTime, clockMode)));
+        r.add(explainSection(explainNotes(p, tf), explain(res, p, startMin, tf),
+                "Last job done at " + formatTime(res.endTime, tf)));
 
         r.add(Box.createVerticalStrut(10));
         StringBuilder sbCopy = new StringBuilder();
-        sbCopy.append(String.format("Multiprogramming (%d jobs, %.0f%% I/O wait, start %s)%n",
-                jobList.size(), p * 100, formatTime(startMin, clockMode)));
-        sbCopy.append("Last job done: ").append(formatTime(res.endTime, clockMode)).append("\n");
+        sbCopy.append(String.format("Multiprogramming (%d jobs, %.0f%% I/O wait, %s, start %s)%n",
+                jobList.size(), p * 100, tf.label(), formatTime(startMin, tf)));
+        sbCopy.append("Last job done: ").append(formatTime(res.endTime, tf)).append("\n");
         for (String[] row : summary) sbCopy.append(String.join(" | ", row)).append("\n");
         final String copyStr = sbCopy.toString();
         DashedPill copyBtn = new DashedPill("Copy summary");
@@ -872,17 +924,16 @@ public class MultiprogrammingModule extends FigmaModule {
         for (RoundField[] pair : jobFields) { pair[0].setInvalid(false); pair[1].setInvalid(false); }
     }
 
-    private void markInvalidJobFields(double startMin, boolean clockMode, boolean hasExplicitStart) {
+    private void markInvalidJobFields(double startMin, TimeFormat tf, boolean hasExplicitStart) {
         for (int i = 0; i < Math.min(jobs.size(), jobFields.size()); i++) {
             String at = jobs.get(i)[0].trim(), bt = jobs.get(i)[1].trim();
             if (at.isEmpty() && bt.isEmpty()) continue;
             try {
-                if (at.isEmpty()) throw new IllegalArgumentException();
-                double arr = parseArrival(at, startMin, clockMode, hasExplicitStart);
-                if ((hasExplicitStart && arr + EPS < startMin) || arr < 0) throw new IllegalArgumentException();
+                double arr = tf.parseTimestamp(at, "AT");
+                if (hasExplicitStart && arr + EPS < startMin) throw new IllegalArgumentException();
             } catch (IllegalArgumentException e) { jobFields.get(i)[0].setInvalid(true); }
             try {
-                if (bt.isEmpty() || Double.parseDouble(bt) <= 0) throw new IllegalArgumentException();
+                tf.parseDuration(bt, "BT");
             } catch (IllegalArgumentException e) { jobFields.get(i)[1].setInvalid(true); }
         }
     }
@@ -890,7 +941,7 @@ public class MultiprogrammingModule extends FigmaModule {
     private void recordHistory(String label) {
         List<String[]> copy = new ArrayList<>();
         for (String[] j : jobs) copy.add(new String[]{j[0], j[1]});
-        HistoryItem item = new HistoryItem(label, copy, ioWaitText.trim(), startText.trim());
+        HistoryItem item = new HistoryItem(label, copy, ioWaitText.trim(), startText.trim(), timeFormat);
         history.removeIf(h -> h.label.equals(item.label) && h.rows.size() == item.rows.size());
         history.add(0, item);
         if (history.size() > 6) history.remove(history.size() - 1);
@@ -912,7 +963,7 @@ public class MultiprogrammingModule extends FigmaModule {
             mi.addActionListener(e -> {
                 String[][] arr = item.rows.toArray(new String[0][]);
                 hasRun = false;
-                loadPreset(arr, item.ioWait, item.start);
+                loadPreset(arr, item.ioWait, item.start, item.timeFormat);
                 showToast(this, "Restored from history — press RUN SIMULATION");
             });
             menu.add(mi);
@@ -940,20 +991,13 @@ public class MultiprogrammingModule extends FigmaModule {
 
     // ============================ PARSING & FORMATTING ============================
 
-    static double parseStartTime(String s) {
-        String trimmed = s.trim();
-        if (trimmed.contains(":")) return parseClock(trimmed);
-        double m = Double.parseDouble(trimmed);
-        if (m < 0) throw new IllegalArgumentException("negative start");
-        return m;
-    }
-
     static double parseIoWait(String s) {
         String trimmed = s.trim();
         if (trimmed.isEmpty()) return 0.0;
         boolean hasPct = trimmed.endsWith("%");
         if (hasPct) trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
         double val = Double.parseDouble(trimmed);
+        if (!Double.isFinite(val)) throw new IllegalArgumentException("ioWait not finite");
         double p = (hasPct || val > 1.0) ? val / 100.0 : val;
         if (p < 0 || p >= 1.0) throw new IllegalArgumentException("ioWait out of range");
         return p;
@@ -961,24 +1005,23 @@ public class MultiprogrammingModule extends FigmaModule {
 
     /** Turns parseJobRows' short error into a sentence for the Input check notice. */
     private static String jobProblem(String msg) {
-        if (msg == null) return "a job has a value that is not a number";
+        if (msg == null) return "a job has a value that is not valid";
         if (msg.startsWith("incomplete job ")) return "job " + msg.substring(15) + " is missing its AT or BT";
-        if (msg.startsWith("invalid job ")) return "job " + msg.substring(12) + ": AT must be 0 or more (and not before the start time) and BT more than 0";
         if (msg.equals("empty jobs")) return "there are no jobs - type AT and BT for at least one job";
-        return "a job has a value that is not a number (" + msg.replace("For input string: ", "") + ")";
+        return msg;
     }
 
-    static List<Job> parseJobRows(List<String[]> rows, double startMin, boolean clockMode, boolean hasExplicitStart) {
+    static List<Job> parseJobRows(List<String[]> rows, double startMin, TimeFormat tf, boolean hasExplicitStart) {
         List<Job> list = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             String atStr = rows.get(i)[0].trim();
             String btStr = rows.get(i)[1].trim();
             if (atStr.isEmpty() && btStr.isEmpty()) continue;
             if (atStr.isEmpty() || btStr.isEmpty()) throw new IllegalArgumentException("incomplete job J" + (i + 1));
-            double arrival = parseArrival(atStr, startMin, clockMode, hasExplicitStart);
-            double cpu = Double.parseDouble(btStr);
-            if ((hasExplicitStart && arrival + EPS < startMin) || arrival < 0 || cpu <= 0) {
-                throw new IllegalArgumentException("invalid job J" + (i + 1));
+            double arrival = tf.parseTimestamp(atStr, "AT of J" + (i + 1));
+            double cpu = tf.parseDuration(btStr, "BT of J" + (i + 1));
+            if (hasExplicitStart && arrival + EPS < startMin) {
+                throw new IllegalArgumentException("AT of J" + (i + 1) + " (" + atStr + ") is before the start time (" + tf.formatTimestamp(startMin) + ")");
             }
             list.add(new Job("J" + (i + 1), arrival, cpu, list.size()));
         }
@@ -986,35 +1029,8 @@ public class MultiprogrammingModule extends FigmaModule {
         return list;
     }
 
-    private static double parseArrival(String token, double startMin, boolean clockMode, boolean hasExplicitStart) {
-        if (token.contains(":")) return parseClock(token);
-        double val = Double.parseDouble(token);
-        if (val < 0) throw new IllegalArgumentException("negative arrival");
-        return (clockMode && hasExplicitStart) ? startMin + val : val;
-    }
-
-    private static double parseClock(String hhmm) {
-        String[] hm = hhmm.split(":");
-        if (hm.length != 2) throw new IllegalArgumentException(hhmm);
-        int h = Integer.parseInt(hm[0].trim());
-        double m = Double.parseDouble(hm[1].trim());
-        if (h < 0 || h > 23 || m < 0 || m >= 60) throw new IllegalArgumentException(hhmm);
-        return h * 60.0 + m;
-    }
-
-    static String formatTime(double value, boolean clockMode) {
-        if (!clockMode) {
-            double rounded = Math.round(value * 100.0) / 100.0;
-            if (Math.abs(rounded - Math.rint(rounded)) < 1e-6) return String.format("%.0f", rounded);
-            if (Math.abs(rounded * 10 - Math.rint(rounded * 10)) < 1e-6) return String.format("%.1f", rounded);
-            return String.format("%.3f", rounded);
-        }
-        long tenths = Math.round(value * 10.0);
-        long wholeMins = tenths / 10;
-        long tenth = tenths % 10;
-        long hh = (wholeMins / 60) % 24;
-        long mm = wholeMins % 60;
-        return String.format("%d:%02d.%d", hh, mm, tenth);
+    static String formatTime(double value, TimeFormat tf) {
+        return tf.formatTimestamp(value);
     }
 
     private static String fmtRate(double v) {
@@ -1095,24 +1111,24 @@ public class MultiprogrammingModule extends FigmaModule {
     }
 
     /** The "how to read" lines: what %CPU/J, ET and HW/J mean. */
-    static List<String> explainNotes(double p) {
+    static List<String> explainNotes(double p, TimeFormat tf) {
         List<String> out = new ArrayList<>();
         out.add(String.format("CPU share per job:  %%CPU/J = (1 − p^n) ÷ n,  where n = jobs in memory and p = I/O wait = %.0f%%%s.",
                 p * 100, p == 0 ? "  (so with p = 0, %CPU/J = 1 ÷ n)" : ""));
-        out.add("Work done in an interval:  HW/J = ET × %CPU/J,  where ET = elapsed time since the last event.");
-        out.add("A job finishes when the work it has received adds up to its BT (burst time).");
+        out.add("Work done in an interval:  HW/J = ET × %CPU/J,  where ET = elapsed time (" + tf.durationUnit() + ") since the last event.");
+        out.add("A job finishes when the work it has received adds up to its BT (burst time in " + tf.durationUnit() + ").");
         return out;
     }
 
     /** One line per event: how many jobs share the CPU, the share each gets, the work done, and what happened. */
-    static List<String> explain(Result res, double p, double startMin, boolean clockMode) {
+    static List<String> explain(Result res, double p, double startMin, TimeFormat tf) {
         List<String> out = new ArrayList<>();
         double prev = startMin;
         for (EventRow row : res.rows) {
-            if (row.nj == 0) { out.add(formatTime(row.time, clockMode) + ": " + eventInWords(row.event) + "."); prev = row.time; continue; }
-            out.add(String.format("%s → %s: %d job%s running  ·  %%CPU/J = %s  ·  ET = %s  ·  HW/J = %s × %s = %s   →   %s.",
-                    formatTime(prev, clockMode), formatTime(row.time, clockMode), row.nj, row.nj == 1 ? "" : "s",
-                    fmtRate(row.rate), fmtRate(row.et), fmtRate(row.et), fmtRate(row.rate), fmtRate(row.hw),
+            if (row.nj == 0) { out.add(formatTime(row.time, tf) + ": " + eventInWords(row.event) + "."); prev = row.time; continue; }
+            out.add(String.format("%s → %s: %d job%s running  ·  %%CPU/J = %s  ·  ET = %s %s  ·  HW/J = %s × %s = %s   →   %s.",
+                    formatTime(prev, tf), formatTime(row.time, tf), row.nj, row.nj == 1 ? "" : "s",
+                    fmtRate(row.rate), fmtRate(row.et), tf.durationUnit(), fmtRate(row.et), fmtRate(row.rate), fmtRate(row.hw),
                     eventInWords(row.event)));
             prev = row.time;
         }
@@ -1315,13 +1331,13 @@ public class MultiprogrammingModule extends FigmaModule {
         static final double[] WEIGHT = {0.10, 0.19, 0.06, 0.14, 0.10, 0.13, 0.10, 0.18};
         static final int HEAD_H = 28, SUB_H = 22, MIN_ROW_H = 28;
         private final transient List<EventRow> rows;
-        private final boolean clockMode;
+        private final TimeFormat timeFormat;
         private int highlightedRow = -1;
         private java.util.function.IntConsumer hoverCb;
 
-        MultiTable(List<EventRow> rows, boolean clockMode) {
+        MultiTable(List<EventRow> rows, TimeFormat timeFormat) {
             this.rows = rows;
-            this.clockMode = clockMode;
+            this.timeFormat = timeFormat;
             setAlignmentX(LEFT_ALIGNMENT);
             addMouseMotionListener(new MouseAdapter() {
                 @Override public void mouseMoved(MouseEvent e) {
@@ -1430,7 +1446,7 @@ public class MultiprogrammingModule extends FigmaModule {
                 double base = middle(g2, midY);
 
                 String[] cols = {
-                        formatTime(r.time, clockMode),
+                        formatTime(r.time, timeFormat),
                         r.event,
                         String.valueOf(r.nj),
                         fmtRate(r.rate),
@@ -1462,15 +1478,15 @@ public class MultiprogrammingModule extends FigmaModule {
         private static final long serialVersionUID = 1L;
         static final int BAR = 34;
         private final transient List<TimelineSlice> slices;
-        private final boolean clockMode;
+        private final TimeFormat timeFormat;
         private int highlightedSlice = -1;
         private double animProgress = 1.0;
         private javax.swing.Timer animTimer;
         private java.util.function.IntConsumer hoverCb;
 
-        MultiTimeline(List<TimelineSlice> slices, boolean clockMode) {
+        MultiTimeline(List<TimelineSlice> slices, TimeFormat timeFormat) {
             this.slices = slices;
-            this.clockMode = clockMode;
+            this.timeFormat = timeFormat;
             setAlignmentX(LEFT_ALIGNMENT);
             ToolTipManager.sharedInstance().registerComponent(this);
             addMouseMotionListener(new MouseAdapter() {
@@ -1532,7 +1548,7 @@ public class MultiprogrammingModule extends FigmaModule {
             if (idx < 0) return null;
             TimelineSlice s = slices.get(idx);
             return String.format("%s → %s | NJ=%d | CPU Util=%.3f%%",
-                    formatTime(s.from, clockMode), formatTime(s.to, clockMode), s.nj, s.cpuUtil * 100);
+                    formatTime(s.from, timeFormat), formatTime(s.to, timeFormat), s.nj, s.cpuUtil * 100);
         }
 
         @Override public Dimension getPreferredSize() { return new Dimension(300, BAR + 3 + 2 + 16); }
@@ -1588,7 +1604,7 @@ public class MultiprogrammingModule extends FigmaModule {
             marks.add(end);
             double lastRight = -100;
             for (double t : marks) {
-                String lbl = formatTime(t, clockMode);
+                String lbl = formatTime(t, timeFormat);
                 int tw = fm.stringWidth(lbl);
                 double x = 1.5 + (t - start) * scale;
                 double lx = Math.max(0, Math.min(w - tw, x - tw / 2.0));

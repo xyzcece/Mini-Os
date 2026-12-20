@@ -620,8 +620,8 @@ public class EntryGrid {
             // Strip thousands commas (1,000 -> 1000) and support tab/semicolon/space separation
             String norm = t.replaceAll("(?<=\\d),(?=\\d{3}(\\D|$))", "");
             String[] parts = norm.contains("\t") ? norm.split("\\t+") : norm.split("[\\t,;\\s]+");
-            // a leading label that is not a number (e.g. "J1" or "P1") is an ID column: skip it
-            int skip = parts.length > 1 && !parts[0].trim().matches("-?\\d+([.,]\\d+)?") && !parts[0].trim().equals("-") ? 1 : 0;
+            // a leading label that is not a number or HH:MM time (e.g. "J1" or "P1") is an ID column: skip it
+            int skip = parts.length > 1 && !parts[0].trim().matches("-?(\\.\\d+|\\d+([.,]\\d+)?)") && !parts[0].trim().contains(":") && !parts[0].trim().equals("-") ? 1 : 0;
             if (parts.length - skip < 2 && cols.length > 1) continue;   // need at least the first two values
             String[] r = new String[cols.length];
             for (int c = 0; c < cols.length; c++) {
